@@ -1,11 +1,18 @@
 ---
 name: puretokens-evaluate
-description: 当前宿主使用 Pure Tokens 连接，用户要求用 Jev／JEV／TypeSafe 对文本或结构化文本做分类、选项选择、按标准评分或是否判断时使用。仅解释概念、设计评估标准、看图、生成媒体或普通聊天不触发付费评估。
+description: 当前宿主使用 Pure Tokens 连接，用户要求用 Jev／JEV／TypeSafe 对文本或结构化文本做分类、选项选择、按标准评分或是否判断时使用。仅解释概念、设计评估标准、看图、生成媒体或普通聊天不触发付费评估。Evaluate text with Jev / TypeSafe choice, score, or yes/no questions on Pure Tokens.
 ---
 
 # Pure Tokens Evaluate
 
 宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 puretokens-connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
+
+## 标准主流程
+
+1. **绑定宿主与合并问题**：固定 `--host <id>`，默认模型 `jev-latest`（或精确 `jev-1.13.0`、`jev-preview`）；把同一文本 `state` 的独立判断（`choice`／`score`／`noul`）合并到一次请求。
+2. **写请求并同步调用**：写权限受限的 UTF-8 JSON（`model`、`state`、`questions`），调用 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`）执行 `evaluate --host <host> --request <绝对路径>`，清理临时请求文件。
+3. **展示结构化结果**：同步最多 90 秒（无轮询／自动重试）；仅 `next_step=done` 时展示校验后的选项概率／分数，并说明置信度不等于已验证正确率。
+
 
 ## 适用范围
 
@@ -14,7 +21,7 @@ description: 当前宿主使用 Pure Tokens 连接，用户要求用 Jev／JEV�
 | --- | --- | --- | --- |
 | Jev 文本评估 | `evaluate`；`model / state / questions` | 同步；一次请求最多90秒 | 无任务查询或结果找回；不自动重发 |
 
-文件路径／下载回执不等于交付；附件须实际附加，文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。
+下载回执本身不等于交接；按当前宿主能力优先原生附件（`attached`）或对话内渲染（`rendered_inline`），无媒体输出工具的终端会话给出已校验绝对路径（`path_presented`）且不冒充附件；文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。
 <!-- /generated:operations -->
 
 把用户明确提供的文本、记录或对话作为 `state`，把独立判断放在 `questions` 中。评估结果是结构化数值／选项，不是聊天回复、事实证明或执行外部操作的授权。只问 Jev 用法／能力时读本地说明，不运行 init、doctor、models 或评估。

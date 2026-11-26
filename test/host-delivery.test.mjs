@@ -99,7 +99,24 @@ test("documentation provenance cannot be substituted for a current-session contr
 });
 
 test("all installed media and evaluation copies contain the same locally usable delivery guide", async () => {
-  const rendered = renderHostDeliveryGuide(await loadHostDelivery(repositoryRoot));
+  const source = await loadHostDelivery(repositoryRoot);
+  const rendered = renderHostDeliveryGuide(source);
   const files = ["references/skill-fragments/host-delivery.md", ...["image", "video", "audio", "evaluate"].map(kind => `skills/puretokens-${kind}/references/host-delivery.md`)];
   for (const file of files) assert.equal(await readFile(path.join(repositoryRoot, file), "utf8"), rendered, file);
+  // Every registered host has an actionable handoff tier beyond the bare stub, and flagship CLI/IDE hosts carry dedicated guidance.
+  for (const host of source.hosts) {
+    assert.ok(host.protocols.includes("verified-local-path"), `${host.id} missing verified-local-path`);
+    const selected = await readFile(path.join(repositoryRoot, `skills/puretokens-image/references/delivery/${host.id}.md`), "utf8");
+    assert.doesNotMatch(selected, /本宿主没有额外专用协议/, host.id);
+  }
+  for (const [host, id] of [
+    ["claude-code", "claude-code-local-handoff"],
+    ["codex", "codex-cli-local-handoff"],
+    ["gemini-cli", "gemini-cli-local-handoff"],
+    ["opencode", "opencode-local-handoff"],
+    ["trae", "trae-ide-local-handoff"],
+    ["workbuddy", "workbuddy-local-handoff"]
+  ]) {
+    assert.deepEqual(source.hosts.filter(row => row.protocols.includes(id)).map(row => row.id), [host]);
+  }
 });

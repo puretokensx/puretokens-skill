@@ -1,7 +1,6 @@
 package main
 
 import (
-	"database/sql"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -193,23 +192,18 @@ func TestNewClientRootsAndFileGuards(t *testing.T) {
 	}
 }
 
-func octopFixture(t *testing.T, wal bool) (string, *sql.DB) {
+func octopFixture(t *testing.T, wal bool) (string, *sqliteFixtureDB) {
 	t.Helper()
 	root := clientFixtureRoot(t)
-	db, err := sql.Open("sqlite", filepath.Join(root, "octop.db"))
-	if err != nil {
+	dbPath := filepath.Join(root, "octop.db")
+	db := newSQLiteFixtureDB(dbPath, false)
+	db.createTable("settings", "CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT)")
+	db.createTable("providers", "CREATE TABLE providers(id INTEGER PRIMARY KEY,name TEXT,kind TEXT,base_url TEXT,api_key TEXT,enabled INTEGER,models_json TEXT)")
+	if err := db.insertRow("providers", 1, "opaque-fixture", "openai", "https://api.puretokensx.com/v1", "synthetic-client-fixture", 1, `[{"id":"chat-model"}]`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { db.Close() })
 	if wal {
-		if _, err := db.Exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0;"); err != nil {
-			t.Fatal(err)
-		}
-	}
-	if _, err := db.Exec(`CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);
-CREATE TABLE providers(id INTEGER PRIMARY KEY,name TEXT,kind TEXT,base_url TEXT,api_key TEXT,enabled INTEGER,models_json TEXT);
-INSERT INTO providers VALUES(1,'opaque-fixture','openai','https://api.puretokensx.com/v1','synthetic-client-fixture',1,'[{"id":"chat-model"}]');`); err != nil {
-		t.Fatal(err)
+		db.wal = true
 	}
 	return root, db
 }
@@ -217,15 +211,14 @@ INSERT INTO providers VALUES(1,'opaque-fixture','openai','https://api.puretokens
 func TestOctopReadOnlySelectionAndWAL(t *testing.T) {
 	for _, wal := range []bool{false, true} {
 		root, db := octopFixture(t, wal)
-		if _, err := db.Exec(`INSERT INTO settings VALUES('active_model','opaque-fixture/chat-model')`); err != nil {
+		if err := db.insertRow("settings", "active_model", "opaque-fixture/chat-model"); err != nil {
 			t.Fatal(err)
 		}
 		token, err := credentialFromOctopRoot(root, func(string) string { return "" })
 		if err != nil || token != "synthetic-client-fixture" {
 			t.Fatalf("WAL=%v selection failed: %v", wal, err)
 		}
-		var rows int
-		if err := db.QueryRow("SELECT count(*) FROM providers").Scan(&rows); err != nil || rows != 1 {
+		if len(db.findTable("providers").rows) != 1 {
 			t.Fatal("provider contents changed")
 		}
 	}
@@ -233,16 +226,17 @@ func TestOctopReadOnlySelectionAndWAL(t *testing.T) {
 
 func TestOctopAmbiguityOverridesAndNoCreation(t *testing.T) {
 	root, db := octopFixture(t, false)
-	for _, operation := range []string{
-		`INSERT INTO providers SELECT 2,'other',kind,base_url,api_key,enabled,models_json FROM providers WHERE id=1`,
-		`INSERT INTO settings VALUES('active_model','missing/chat-model')`,
-	} {
-		if _, err := db.Exec(operation); err != nil {
-			t.Fatal(err)
-		}
-		if token, err := credentialFromOctopRoot(root, func(string) string { return "" }); err == nil || token != "" {
-			t.Fatal("ambiguous or missing selection accepted")
-		}
+	if err := db.insertRow("providers", 2, "other", "openai", "https://api.puretokensx.com/v1", "synthetic-client-fixture", 1, `[{"id":"chat-model"}]`); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := credentialFromOctopRoot(root, func(string) string { return "" }); err == nil || token != "" {
+		t.Fatal("ambiguous selection accepted")
+	}
+	if err := db.insertRow("settings", "active_model", "missing/chat-model"); err != nil {
+		t.Fatal(err)
+	}
+	if token, err := credentialFromOctopRoot(root, func(string) string { return "" }); err == nil || token != "" {
+		t.Fatal("missing selection accepted")
 	}
 	if _, err := credentialFromOctopRoot(root, func(key string) string {
 		if key == "OCTOP_DATABASE_URL" {
@@ -294,7 +288,9 @@ func TestOctopRejectsUnboundedOrAmbiguousDeclarations(t *testing.T) {
 		strings.Repeat(" ", maxConfigBytes+1),
 	} {
 		root, db := octopFixture(t, false)
-		if _, err := db.Exec("UPDATE providers SET models_json = ?", declarations); err != nil {
+		if err := db.replaceTableRows("providers", [][]any{
+			{1, "opaque-fixture", "openai", "https://api.puretokensx.com/v1", "synthetic-client-fixture", 1, declarations},
+		}, false); err != nil {
 			t.Fatal(err)
 		}
 		if token, err := credentialFromOctopDatabase(filepath.Join(root, "octop.db")); err == nil || token != "" {
@@ -302,13 +298,20 @@ func TestOctopRejectsUnboundedOrAmbiguousDeclarations(t *testing.T) {
 		}
 	}
 	root, db := octopFixture(t, false)
-	if _, err := db.Exec("UPDATE providers SET api_key = ?", strings.Repeat("x", 16385)); err != nil {
+	if err := db.replaceTableRows("providers", [][]any{
+		{1, "opaque-fixture", "openai", "https://api.puretokensx.com/v1", strings.Repeat("x", 16385), 1, `[{"id":"chat-model"}]`},
+	}, false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := credentialFromOctopDatabase(filepath.Join(root, "octop.db")); err == nil {
 		t.Fatal("unbounded credential accepted")
 	}
-	if _, err := db.Exec("INSERT INTO settings VALUES('active_model', ?)", strings.Repeat("x", 1025)); err != nil {
+	if err := db.replaceTableRows("providers", [][]any{
+		{1, "opaque-fixture", "openai", "https://api.puretokensx.com/v1", "synthetic-client-fixture", 1, `[{"id":"chat-model"}]`},
+	}, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.insertRow("settings", "active_model", strings.Repeat("x", 1025)); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := credentialFromOctopDatabase(filepath.Join(root, "octop.db")); err == nil {

@@ -166,5 +166,5 @@
     "doesNotUseMcpOrFallbackTransport": true,
     "identityDoesNotVerifyCredentials": true
   },
-  "sourceSha256": "7cb65afb76a168fc790dc7d169b112778d05fc98abba8974b70bc18584cd292d"
+  "sourceSha256": "f567535dc54f93be5c85cb12e43a9a56fbc0b714fb9befce53f18f0db0727c3d"
 }

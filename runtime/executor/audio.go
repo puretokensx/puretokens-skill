@@ -55,11 +55,36 @@ type audioProfile struct {
 }
 
 func audioProfiles() map[string]audioProfile {
+	return audioProfilesFor(installedSkillsRoot())
+}
+
+func audioProfilesFor(profilesRoot string) map[string]audioProfile {
 	var catalog struct {
 		Models map[string]audioProfile `json:"models"`
 	}
 	if json.Unmarshal(audioProfileJSON, &catalog) != nil {
 		return nil
+	}
+	if profilesRoot == "" || catalog.Models == nil {
+		return catalog.Models
+	}
+	dir := filepath.Join(profilesRoot, "puretokens-audio", "references", "profiles")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return catalog.Models
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".json") {
+			continue
+		}
+		body, err := readBoundedFile(filepath.Join(dir, entry.Name()), 256<<10)
+		if err != nil {
+			continue
+		}
+		var installed audioProfile
+		if json.Unmarshal(body, &installed) == nil && validModelID(installed.Model) && entry.Name() == installed.Model+".json" {
+			catalog.Models[installed.Model] = installed
+		}
 	}
 	return catalog.Models
 }

@@ -2,7 +2,6 @@ package main
 
 import (
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
 	"os"
@@ -46,23 +45,24 @@ func traeFixtureDatabase(t *testing.T, path string, mutate func(map[string]any, 
 	if mutate != nil {
 		mutate(status, cache)
 	}
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err = db.Exec("CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)"); err != nil {
-		t.Fatal(err)
-	}
-	for key, value := range map[string]any{
-		"puretokens.traework.status.v1":                 status,
-		"fixture-user:AI.agent.model.model_list_map":    cache,
-		"fixture-user_AI.agent.model.model_list_map":    cache,
-		"other-user:AI.agent.model.model_list_map":      map[string]any{"private": "unrelated"},
-		"secret://puretokens/traework-configuration-v1": "not-an-executor-credential-source",
+	fixtureDB := newSQLiteFixtureDB(path, false)
+	fixtureDB.createTable("ItemTable", "CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)")
+	for _, key := range []string{
+		"puretokens.traework.status.v1",
+		"fixture-user:AI.agent.model.model_list_map",
+		"fixture-user_AI.agent.model.model_list_map",
+		"other-user:AI.agent.model.model_list_map",
+		"secret://puretokens/traework-configuration-v1",
 	} {
+		value := map[string]any{
+			"puretokens.traework.status.v1":                 status,
+			"fixture-user:AI.agent.model.model_list_map":    cache,
+			"fixture-user_AI.agent.model.model_list_map":    cache,
+			"other-user:AI.agent.model.model_list_map":      map[string]any{"private": "unrelated"},
+			"secret://puretokens/traework-configuration-v1": "not-an-executor-credential-source",
+		}[key]
 		data, _ := json.Marshal(value)
-		if _, err = db.Exec("INSERT INTO ItemTable(key,value) VALUES(?,?)", key, string(data)); err != nil {
+		if err := fixtureDB.insertRow("ItemTable", key, string(data)); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -199,18 +199,26 @@ func TestTraeCommittedWALAndDisagreeingCaches(t *testing.T) {
 	}
 	path := filepath.Join(root, "state.vscdb")
 	traeFixtureDatabase(t, path, nil)
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0"); err != nil {
-		t.Fatal(err)
-	}
 	// A newer committed edit in WAL must invalidate the old receipt, even if
 	// the other cache and the main database file still contain the old value.
+	model, observed := traeFixtureModel("managed-1", "fixture-trae-key")
+	cache := map[string]any{"chat": []any{model}}
+	status := map[string]any{
+		"schema": 1, "phase": "active", "account": "fixture-switch-account",
+		"receipt":   "12345678-1234-1234-1234-123456789abc",
+		"cacheKeys": []any{"fixture-user:AI.agent.model.model_list_map", "fixture-user_AI.agent.model.model_list_map"},
+		"models":    []any{observed},
+	}
 	changed := `{"chat":[{"custom_model_id":"managed-1","name":"custom_openai_compatible//fixture-chat","provider":"custom_openai_compatible","display_name":"Pure Tokens Fixture","base_url":"https://api.puretokensx.com/v1","status":false,"multimodal":false,"ak":"fixture-trae-key","sk":null}]}`
-	if _, err := db.Exec("UPDATE ItemTable SET value=? WHERE key=?", changed, "fixture-user_AI.agent.model.model_list_map"); err != nil {
+	statusBytes, _ := json.Marshal(status)
+	cacheBytes, _ := json.Marshal(cache)
+	walDB := newSQLiteFixtureDB(path, true)
+	walDB.createTable("ItemTable", "CREATE TABLE ItemTable (key TEXT UNIQUE, value BLOB)")
+	if err := walDB.replaceTableRows("ItemTable", [][]any{
+		{"puretokens.traework.status.v1", string(statusBytes)},
+		{"fixture-user:AI.agent.model.model_list_map", string(cacheBytes)},
+		{"fixture-user_AI.agent.model.model_list_map", changed},
+	}, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(path + "-wal"); err != nil {
@@ -250,16 +258,22 @@ func TestTraeDuplicateStorageKeysDoNotSelectFirstRecord(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, "state.vscdb")
-	traeFixtureDatabase(t, path, nil)
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`ALTER TABLE ItemTable RENAME TO PreviousItems;
-		CREATE TABLE ItemTable (key TEXT, value BLOB);
-		INSERT INTO ItemTable SELECT key,value FROM PreviousItems;
-		INSERT INTO ItemTable SELECT key,value FROM PreviousItems WHERE key='puretokens.traework.status.v1'`); err != nil {
+	model, observed := traeFixtureModel("managed-1", "fixture-trae-key")
+	cacheBytes, _ := json.Marshal(map[string]any{"chat": []any{model}})
+	statusBytes, _ := json.Marshal(map[string]any{
+		"schema": 1, "phase": "active", "account": "fixture-switch-account",
+		"receipt":   "12345678-1234-1234-1234-123456789abc",
+		"cacheKeys": []any{"fixture-user:AI.agent.model.model_list_map", "fixture-user_AI.agent.model.model_list_map"},
+		"models":    []any{observed},
+	})
+	dupDB := newSQLiteFixtureDB(path, false)
+	dupDB.createTable("ItemTable", "CREATE TABLE ItemTable (key TEXT, value BLOB)")
+	if err := dupDB.replaceTableRows("ItemTable", [][]any{
+		{"puretokens.traework.status.v1", string(statusBytes)},
+		{"fixture-user:AI.agent.model.model_list_map", string(cacheBytes)},
+		{"fixture-user_AI.agent.model.model_list_map", string(cacheBytes)},
+		{"puretokens.traework.status.v1", string(statusBytes)},
+	}, false); err != nil {
 		t.Fatal(err)
 	}
 	if token, err := credentialFromTraeDatabase(path); err == nil || token != "" {
@@ -283,21 +297,15 @@ func TestTraeSwitchRuntimeWriterContract(t *testing.T) {
 		t.Fatal(err)
 	}
 	path := filepath.Join(root, "state.vscdb")
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec("CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)"); err != nil {
-		t.Fatal(err)
-	}
+	fixtureDB := newSQLiteFixtureDB(path, false)
+	fixtureDB.createTable("ItemTable", "CREATE TABLE ItemTable (key TEXT PRIMARY KEY, value BLOB)")
 	entries := map[string]any{jsonString(fixture["receiptKey"]): status}
 	for _, key := range jsonArray(status["cacheKeys"]) {
 		entries[jsonString(key)] = fixture["cache"]
 	}
 	for key, value := range entries {
 		data, _ := json.Marshal(value)
-		if _, err := db.Exec("INSERT INTO ItemTable(key,value) VALUES(?,?)", key, string(data)); err != nil {
+		if err := fixtureDB.insertRow("ItemTable", key, string(data)); err != nil {
 			t.Fatal(err)
 		}
 	}

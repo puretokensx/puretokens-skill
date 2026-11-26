@@ -19,10 +19,12 @@ import (
 	"net/textproto"
 	"net/url"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 	"unicode"
 )
@@ -73,8 +75,9 @@ type taskRequest struct {
 }
 
 type pollRequest struct {
-	MaxStatusReads int `json:"max_status_reads"`
-	DeadlineSecs   int `json:"deadline_seconds"`
+	MaxStatusReads    int  `json:"max_status_reads"`
+	DeadlineSecs      int  `json:"deadline_seconds"`
+	WaitUntilComplete bool `json:"wait_until_complete,omitempty"`
 }
 
 type receipt struct {
@@ -92,11 +95,18 @@ type receipt struct {
 	RecordPath           string             `json:"record_path,omitempty"`
 	DeliveredIndexes     []int              `json:"delivered_indexes,omitempty"`
 	WaitWindowsCompleted int                `json:"wait_windows_completed,omitempty"`
+	WaitUntilComplete    bool               `json:"wait_until_complete,omitempty"`
+	TypicalDurationSecs  int                `json:"typical_duration_seconds,omitempty"`
 	WaitOutcome          string             `json:"wait_outcome,omitempty"`
 	NextStep             string             `json:"next_step,omitempty"`
 	FailureCategory      string             `json:"failure_category,omitempty"`
 	FailureSource        string             `json:"failure_source,omitempty"`
 	RedeliveryIndex      *int               `json:"redelivery_index,omitempty"`
+	DeliveryMethod       string             `json:"delivery_method,omitempty"`
+	DeliveryMethods      map[int]string     `json:"delivery_methods,omitempty"`
+	NextCommand          []string           `json:"next_command,omitempty"`
+	AfterHandoffCommand  []string           `json:"after_handoff_command,omitempty"`
+	NextRequest          map[string]any     `json:"next_request,omitempty"`
 	taskFailureConfirmed bool
 	recordedFailure      *taskFailure
 
@@ -133,6 +143,7 @@ type service struct {
 	profilesRoot string
 	host         string
 
+	deliveryMethod          string
 	baseURL                 string
 	client                  *http.Client
 	token                   string
@@ -147,6 +158,7 @@ type service struct {
 	tailFrameTaskID         string
 	now                     func() time.Time
 	wait                    func(context.Context, time.Duration) bool
+	parentCtx               context.Context
 	downloadProofs          map[string]downloadProof
 	localRecoveryOnly       bool
 	support                 *supportReceiptWriter
@@ -199,6 +211,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	recordFile := flags.String("record", "", "")
 	index := flags.Int("index", 0, "")
 	outputDir := flags.String("output-dir", "", "")
+	deliveryMethod := flags.String("method", "", "")
 	parseErr := flags.Parse(args[1:])
 	support.host = *host
 	if parseErr != nil || (*host == "" && command != "delivered") || len(flags.Args()) != 0 {
@@ -244,11 +257,11 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			return errors.New("incompatible synchronous command options")
 		}
 	}
-	if (*recordFile != "" && (!isTask || command == "preflight")) || ((*index != 0 || *outputDir != "") && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit") || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "") {
-		writeReceipt(output, validationFailure("Use --request for media JSON, --record for same-task recovery, and --index/--output-dir only for recorded content. Never submit into an existing record."))
+	if (*recordFile != "" && (!isTask || command == "preflight")) || ((*index != 0 || *outputDir != "") && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (*deliveryMethod != "" && (command != "delivered" || !validDeliveryMethod(*deliveryMethod))) || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit") || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "") {
+		writeReceipt(output, validationFailure("Use --request for media JSON, --record for same-task recovery, --index/--output-dir only for recorded content, and --method (attached, rendered_inline or path_presented) only with delivered. Never submit into an existing record."))
 		return errors.New("incompatible command options")
 	}
-	svc := service{baseURL: apiOrigin, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, profilesRoot: installedSkillsRoot(), host: *host, support: support}
+	svc := service{baseURL: apiOrigin, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, profilesRoot: installedSkillsRoot(), host: *host, deliveryMethod: *deliveryMethod, support: support}
 	if isRetrievalCommand(command) {
 		return runRetrievalCommand(output, svc, *host, command, *requestFile)
 	}
@@ -686,6 +699,14 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 			// Existing receipts/records already carry this timestamp across
 			// commands. Do not label our local delay as a server Retry-After.
 			result.RetryNotBefore = acceptedAt.Add(imageInitialPollDelay).UTC().Format(time.RFC3339Nano)
+		} else if request.Kind == "video" {
+			if typical := videoTypicalDurationSeconds(request.Model, svc.profilesRoot); typical > 0 {
+				result.TypicalDurationSecs = typical
+				if result.RetryNotBefore == "" {
+					initialSecs := min(30, max(10, typical/12))
+					result.RetryNotBefore = acceptedAt.Add(time.Duration(initialSecs) * time.Second).UTC().Format(time.RFC3339Nano)
+				}
+			}
 		}
 		result.NextAction = "Keep this task ID and retry_not_before. Use wait or status for this same task; never submit it again."
 	}
@@ -746,7 +767,10 @@ func validateTaskRequest(request taskRequest) error {
 	if request.RequestedCount < 0 || request.RequestedCount > maxImageCount {
 		return errors.New("invalid requested count")
 	}
-	if request.WaitWindowsCompleted < 0 || request.WaitWindowsCompleted > 2 {
+	if request.Poll != nil && request.Poll.WaitUntilComplete && request.Kind != "video" && !isTaskAudio(request.Kind) {
+		return errors.New("wait_until_complete applies only to video and asynchronous audio")
+	}
+	if request.WaitWindowsCompleted < 0 || request.WaitWindowsCompleted > requestAutoWaitWindows(request, "") {
 		return errors.New("invalid wait progress")
 	}
 	if request.Operation != "continue" && request.OutputDir != "" {
@@ -913,7 +937,13 @@ func endpointFor(request taskRequest) string {
 func pollAndDeliver(output io.Writer, svc service, request taskRequest, result receipt) error {
 	policy := pollingPolicy(request.Kind, request.Poll)
 	windowEnd := svc.clock().Add(time.Duration(policy.deadline) * time.Second)
-	ctx, cancel := context.WithTimeout(context.Background(), time.Duration(policy.deadline)*time.Second)
+	baseCtx := svc.parentCtx
+	if baseCtx == nil {
+		baseCtx = context.Background()
+	}
+	sigCtx, stopSignals := signal.NotifyContext(baseCtx, os.Interrupt, syscall.SIGTERM)
+	defer stopSignals()
+	ctx, cancel := context.WithTimeout(sigCtx, time.Duration(policy.deadline)*time.Second)
 	defer cancel()
 	if request.ReconciliationRequired || terminalFailure(result.Status) || terminalSuccess(result.Status) {
 		return finishKnownTask(output, result)
@@ -956,6 +986,16 @@ func pollAndDeliver(output io.Writer, svc service, request taskRequest, result r
 			return nil
 		}
 	}
+	if sigCtx.Err() != nil {
+		result = mergeFailure(result, receipt{
+			FailurePhase:   "status",
+			LocalErrorCode: "api_request_cancelled",
+			ErrorMessage:   "The foreground wait command was interrupted before completion. The task ID and wait budget are preserved.",
+			NextAction:     "Continue this same task with resume or wait; do not submit again.",
+		})
+		writeReceipt(output, result)
+		return errors.New("wait interrupted")
+	}
 	if !result.OK {
 		result.OK = false
 		result.FailurePhase = "status"
@@ -969,11 +1009,12 @@ func pollAndDeliver(output io.Writer, svc service, request taskRequest, result r
 	// A bounded foreground wait ending is not a task or network failure.
 	// Persist a saturated counter so a host can continue once automatically,
 	// without resetting its budget at every receipt/record handoff.
-	result.WaitWindowsCompleted = min(2, result.WaitWindowsCompleted+1)
+	limit := requestAutoWaitWindows(request, svc.profilesRoot)
+	result.WaitWindowsCompleted = min(limit, result.WaitWindowsCompleted+1)
 	result.WaitOutcome = "window_ended"
-	result.NextAction = "The task is still processing. Continue this same task once more in the active foreground session if delivery is still requested; do not submit again."
-	if result.WaitWindowsCompleted >= 2 {
-		result.NextAction = "The task is still processing after two wait windows. Keep its ID and ask whether to continue later; do not submit again."
+	result.NextAction = "The task is still processing. Continue this same task in the active foreground session if delivery is still requested; do not submit again."
+	if result.WaitWindowsCompleted >= limit {
+		result.NextAction = "The task is still processing after the automatic wait windows. Keep its ID and ask whether to continue later; do not submit again."
 	}
 	remainingRetry := retryDelay(result.RetryNotBefore, svc.clock())
 	if remainingRetry > 0 && (deferred || remainingRetry >= windowEnd.Sub(svc.clock())) {
@@ -1007,12 +1048,61 @@ type pollPolicy struct {
 	delays   []int
 }
 
+// waitWindowSeconds keeps one foreground invocation below the common 120-second
+// host command default (for example Claude Code and OpenCode), including
+// process start and credential resolution before the window begins.
+const waitWindowSeconds = 90
+
+const (
+	defaultAutoWaitWindows     = 2
+	maxExtendedAutoWaitWindows = 7
+)
+
+func autoWaitWindows(kind string) int {
+	_ = kind
+	return defaultAutoWaitWindows
+}
+
+func maxPossibleAutoWaitWindows(kind string) int {
+	if kind == "video" || isTaskAudio(kind) {
+		return maxExtendedAutoWaitWindows
+	}
+	return defaultAutoWaitWindows
+}
+
+func effectiveAutoWaitWindows(kind, model string, waitUntilComplete bool, profilesRoot string) int {
+	if !waitUntilComplete || (kind != "video" && !isTaskAudio(kind)) {
+		return defaultAutoWaitWindows
+	}
+	typical := 180
+	if kind == "video" {
+		if d := videoTypicalDurationSeconds(model, profilesRoot); d > 0 {
+			typical = d
+		} else {
+			typical = 240
+		}
+	}
+	windows := (typical*2 + waitWindowSeconds - 1) / waitWindowSeconds
+	if windows < 4 {
+		windows = 4
+	}
+	if windows > maxExtendedAutoWaitWindows {
+		windows = maxExtendedAutoWaitWindows
+	}
+	return windows
+}
+
+func requestAutoWaitWindows(request taskRequest, profilesRoot string) int {
+	waitAll := request.Poll != nil && request.Poll.WaitUntilComplete
+	return effectiveAutoWaitWindows(request.Kind, request.Model, waitAll, profilesRoot)
+}
+
 func pollingPolicy(kind string, override *pollRequest) pollPolicy {
 	// Fresh images carry their initial delay in retry_not_before. A continued
 	// image with no remaining delay can be checked immediately, then every 3s.
-	policy := pollPolicy{maxReads: 40, deadline: 120, delays: []int{0, 3}}
+	policy := pollPolicy{maxReads: 30, deadline: waitWindowSeconds, delays: []int{0, 3}}
 	if kind == "video" || isTaskAudio(kind) {
-		policy = pollPolicy{maxReads: 7, deadline: 300, delays: []int{5, 10, 20, 40, 60, 60}}
+		policy = pollPolicy{maxReads: 7, deadline: waitWindowSeconds, delays: []int{5, 8, 12, 15, 15, 15}}
 	}
 	if override != nil {
 		if override.MaxStatusReads > 0 && override.MaxStatusReads <= policy.maxReads {
@@ -1444,6 +1534,7 @@ func writeReceipt(output io.Writer, result receipt) {
 		writer.writeReceipt(result)
 		return
 	}
+	result.NextRequest = nextSameTaskRequest(result)
 	writeJSON(output, result)
 }
 

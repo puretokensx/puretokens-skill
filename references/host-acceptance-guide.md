@@ -10,6 +10,14 @@ Prepare an offline entry for the current release using:
 node scripts/prepare-host-acceptance.mjs --host opencode --output /absolute/workspace/acceptance-entry.json
 ```
 
+For headless CLI hosts (`claude-code`, `codex`, `gemini-cli`, `opencode`), run the repeatable smoke harness on an authorized machine:
+
+```sh
+npm run smoke:host -- --host codex --output /absolute/workspace/smoke-entry.json
+```
+
+By default `smoke:host` exercises only isolated `installation` and `help-no-api` (zero Skill API calls). Pass `--allow-readonly-api` for `authenticatedAPI`, `--allow-paid-media --confirm-billable` for one billable `image-generation` + `sameTaskResume` smoke pair, and `--record-acceptance` to validate and append the resulting `real-host` entry into `references/host-acceptance.json`. Never run `smoke:host` automatically in CI.
+
 The parent directory must exist. Optional `--os macOS|windows|linux`,
 `--arch amd64|arm64` and `--mode local|wsl|remote|sandbox` describe the actual
 execution environment. The command reads only repository release metadata and

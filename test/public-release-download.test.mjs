@@ -9,6 +9,7 @@ import {downloadPublicRelease} from '../scripts/download-public-release.mjs';
 const prefix = 'https://api.github.com/repos/puretokensx/puretokens-skill/releases';
 const names = ['release-manifest.json', 'puretokens-skill-fetch.sh', 'puretokens-skill-fetch.ps1',
   'puretokens-skill-install.sh', 'puretokens-skill-install.ps1',
+  'puretokens-skill-1.2.3-skills.zip',
   ...['darwin-amd64','darwin-arm64','linux-amd64','linux-arm64','windows-amd64','windows-arm64'].map(p=>'puretokens-skill-1.2.3-'+p+'.zip')];
 function fixture(mode) {
   const bytes = Buffer.from('verified fixture');
@@ -37,7 +38,7 @@ test('anonymous release verifier downloads exact stable assets without auth or b
   t.after(()=>rm(root,{recursive:true,force:true}));
   const f=fixture('valid');
   await downloadPublicRelease('v1.2.3',path.join(root,'assets'),{request:f.request});
-  assert.equal(f.calls.length,12);
+  assert.equal(f.calls.length,13);
   assert.deepEqual((await readdir(path.join(root,'assets'))).sort(),[...names].sort());
   assert.equal(await readFile(path.join(root,'assets','puretokens-skill-fetch.sh'),'utf8'),'verified fixture');
 });

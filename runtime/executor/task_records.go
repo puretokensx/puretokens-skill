@@ -32,10 +32,12 @@ type taskRecord struct {
 	ReconciliationRequired bool                  `json:"reconciliation_required,omitempty"`
 	RetryNotBefore         string                `json:"retry_not_before,omitempty"`
 	WaitWindowsCompleted   int                   `json:"wait_windows_completed,omitempty"`
+	WaitUntilComplete      bool                  `json:"wait_until_complete,omitempty"`
 	OutputDir              string                `json:"output_dir,omitempty"`
 	Downloaded             map[int]string        `json:"downloaded,omitempty"`
 	DownloadProofs         map[int]downloadProof `json:"download_proofs,omitempty"`
 	Delivered              []int                 `json:"delivered,omitempty"`
+	DeliveryMethods        map[int]string        `json:"delivery_methods,omitempty"`
 	LastFailure            *taskFailure          `json:"last_failure,omitempty"`
 	PendingRedeliveryIndex *int                  `json:"pending_redelivery_index,omitempty"`
 }
@@ -46,6 +48,8 @@ type recordReceiptWriter struct {
 	record         taskRecord
 	err            error
 	downloadProofs map[string]downloadProof
+	host           string
+	index          int
 }
 
 func (writer *recordReceiptWriter) Write(data []byte) (int, error) {
@@ -91,6 +95,10 @@ func (writer *recordReceiptWriter) writeReceipt(result receipt) {
 	record.ReconciliationRequired = result.ReconciliationRequired
 	record.RetryNotBefore = result.RetryNotBefore
 	record.WaitWindowsCompleted = result.WaitWindowsCompleted
+	if result.WaitUntilComplete {
+		record.WaitUntilComplete = true
+	}
+	result.WaitUntilComplete = record.WaitUntilComplete
 	if record.Downloaded == nil {
 		record.Downloaded = make(map[int]string)
 	}
@@ -119,6 +127,9 @@ func (writer *recordReceiptWriter) writeReceipt(result receipt) {
 	}
 	result.RecordPath = writer.path
 	result.DeliveredIndexes = record.Delivered
+	if len(record.DeliveryMethods) > 0 {
+		result.DeliveryMethods = record.DeliveryMethods
+	}
 	result.RedeliveryIndex = record.PendingRedeliveryIndex
 	if result.TaskID != "" && len(result.DownloadedIndexes) == 0 {
 		// Resume receipts expose only pending handoffs. The host can attach an
@@ -172,7 +183,7 @@ func (writer *recordReceiptWriter) writeReceipt(result receipt) {
 	} else {
 		writer.record = record
 	}
-	writeJSON(writer.output, guideReceipt(result))
+	writeJSON(writer.output, withRecordedNextCommands(guideReceipt(result), writer.host, writer.path, writer.record, writer.index))
 }
 
 func (record taskRecord) deliveryComplete() bool {
@@ -186,13 +197,17 @@ func (record taskRecord) deliveryComplete() bool {
 }
 
 func (record taskRecord) request() taskRequest {
+	var poll *pollRequest
+	if record.WaitUntilComplete {
+		poll = &pollRequest{WaitUntilComplete: true}
+	}
 	return taskRequest{
 		Kind: record.Kind, Operation: "continue", TaskID: record.TaskID,
 		Model: record.Model, OriginalOperation: record.OriginalOperation,
 		RequestedCount: record.RequestedCount, Parameters: record.Parameters,
 		TaskStatus: record.Status, RetryNotBefore: record.RetryNotBefore,
 		ReconciliationRequired: record.ReconciliationRequired, OutputDir: record.OutputDir,
-		WaitWindowsCompleted: record.WaitWindowsCompleted,
+		WaitWindowsCompleted: record.WaitWindowsCompleted, Poll: poll,
 	}
 }
 
@@ -204,7 +219,7 @@ func recordFromRequest(request taskRequest) taskRecord {
 		RequestedCount: result.RequestedCount, Parameters: result.Parameters,
 		Status: result.Status, RetryNotBefore: result.RetryNotBefore,
 		ReconciliationRequired: result.ReconciliationRequired, OutputDir: request.OutputDir,
-		WaitWindowsCompleted: result.WaitWindowsCompleted,
+		WaitWindowsCompleted: result.WaitWindowsCompleted, WaitUntilComplete: result.WaitUntilComplete,
 	}
 }
 
@@ -230,7 +245,7 @@ func loadTaskRecord(path string) (taskRecord, error) {
 	if decoder.Decode(&extra) != io.EOF {
 		return record, errors.New("record contains additional content")
 	}
-	if record.Format != taskRecordFormat || (record.Kind != "image" && record.Kind != "video" && !isTaskAudio(record.Kind)) || (record.TaskID != "" && !validTaskID(record.TaskID)) || record.RequestedCount < 0 || record.RequestedCount > maxImageCount || record.WaitWindowsCompleted < 0 || record.WaitWindowsCompleted > 2 {
+	if record.Format != taskRecordFormat || (record.Kind != "image" && record.Kind != "video" && !isTaskAudio(record.Kind)) || (record.TaskID != "" && !validTaskID(record.TaskID)) || record.RequestedCount < 0 || record.RequestedCount > maxImageCount || (record.WaitUntilComplete && record.Kind != "video" && !isTaskAudio(record.Kind)) || record.WaitWindowsCompleted < 0 || record.WaitWindowsCompleted > effectiveAutoWaitWindows(record.Kind, record.Model, record.WaitUntilComplete, "") {
 		return record, errors.New("record has unsupported metadata")
 	}
 	if !validTaskFailure(record.LastFailure, record.Status) {
@@ -272,7 +287,16 @@ func loadTaskRecord(path string) (taskRecord, error) {
 		}
 		seen[index] = true
 	}
+	for index, method := range record.DeliveryMethods {
+		if !seen[index] || !validDeliveryMethod(method) {
+			return record, errors.New("record has invalid delivery method")
+		}
+	}
 	return record, nil
+}
+
+func validDeliveryMethod(value string) bool {
+	return value == "attached" || value == "rendered_inline" || value == "path_presented"
 }
 
 func recordedDownloadFormat(kind, taskID string, index int, filePath string) string {
@@ -451,7 +475,7 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 		}
 		svc.downloadProofs[record.Downloaded[i]] = proof
 	}
-	writer := &recordReceiptWriter{output: output, path: path, record: record, downloadProofs: svc.downloadProofs}
+	writer := &recordReceiptWriter{output: output, path: path, record: record, downloadProofs: svc.downloadProofs, host: svc.host, index: index}
 	if (command == "content" || command == "delivered" || command == "redeliver") && record.PendingRedeliveryIndex != nil && *record.PendingRedeliveryIndex != index {
 		result := mergeFailure(taskReceipt(request, request.TaskID, record.Status), validationFailure("Finish the pending redelivery index before requesting another index. Keep the existing task and delivery history."))
 		result.RedeliveryIndex = record.PendingRedeliveryIndex
@@ -489,10 +513,17 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 			writer.record.Delivered = append(writer.record.Delivered, index)
 			sort.Ints(writer.record.Delivered)
 		}
+		if svc.deliveryMethod != "" {
+			if writer.record.DeliveryMethods == nil {
+				writer.record.DeliveryMethods = make(map[int]string)
+			}
+			writer.record.DeliveryMethods[index] = svc.deliveryMethod
+		}
 		if writer.record.PendingRedeliveryIndex != nil && *writer.record.PendingRedeliveryIndex == index {
 			writer.record.PendingRedeliveryIndex = nil
 		}
 		result := taskReceipt(request, request.TaskID, record.Status)
+		result.DeliveryMethod = svc.deliveryMethod
 		result.DeliveryStatus = "partially_delivered"
 		if writer.record.deliveryComplete() {
 			result.DeliveryStatus = "delivered"

@@ -153,7 +153,7 @@ Executor requests use `kind=music`, `operation=generate`, `prompt` for caption,
 output directory. Local validation precedes credential resolution. Submit once
 with a new explicit absolute task record, return immediately, then use
 status/wait/content/resume/delivered. Each wait window allows at most seven reads
-and 300 seconds; automatic delivery permits two windows. Pending exhaustion is
+and 90 seconds; automatic delivery permits two windows. Pending exhaustion is
 not failure. Unknown/reconciliation/HTTP failures stop automatic continuation.
 Only index0 exists; records contain safe model/format/instrumental/progress and
 download proof, never caption or lyrics. Resume verifies and reuses a downloaded

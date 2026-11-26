@@ -1,11 +1,18 @@
 ---
 name: puretokens-balance
-description: 查询当前 Pure Tokens 连接的账户钱包余额、当前 Key 剩余额度，或询问消费记录和额度范围差异时使用。
+description: 查询当前 Pure Tokens 连接的账户钱包余额、当前 Key 剩余额度，或询问消费记录和额度范围差异时使用。Check Pure Tokens wallet balance, API key remaining allowance, or usage log guidance.
 ---
 
 # Pure Tokens Balance
 
 宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 puretokens-connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
+
+## 标准主流程
+
+1. **绑定宿主**：固定当前 `--host <id>`；若仅询问消费记录入口或额度范围差异，直接按本页说明回答，不调执行器、不联网。
+2. **执行一次查询**：解析同级 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`），调用 `balance --host <host>`（单次最多 30 秒，无重试）。
+3. **一行展示结果**：按 `result.remaining`、`unit` 与 `scope`（`account_wallet` 钱包余额或 `key_allowance` 当前 Key 额度）一行回复 USD 金额。
+
 
 仅询问消费记录入口或额度范围时，直接使用下方说明，不运行执行器、不读取凭据或请求网络。用户实际要求查询余额时，调用安装的单次原生执行器查询余额。从当前 SKILL.md 的绝对目录解析同级 `../.puretokens-executor/puretokens-api`；Windows 使用 `puretokens-api.exe`，不要依赖工作目录或 PATH。调用 `<绝对执行器路径> balance --host <当前宿主 ID>`。仅执行器私密读取文档列出的当前宿主明确连接记录；Skill 不读取配置、不传 Key／Base URL，不自行 HTTP，也不使用其他传输。
 

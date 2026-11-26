@@ -96,8 +96,28 @@ for (const [system, extension] of [["shell", "sh"], ["powershell", "ps1"]]) {
   await cp(path.join(root, "runtime", `puretokens-skill-fetch.${extension}`), path.join(destination, `puretokens-skill-fetch.${extension}`));
   installers[system] = { filename, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
+let skillsBundle;
+{
+  const temp = await mkdtemp(path.join(os.tmpdir(), "pt-skills-release-"));
+  try {
+    const bundle = path.join(temp, "puretokens-skill");
+    await mkdir(path.join(bundle, "runtime"), { recursive: true });
+    await cp(path.join(root, "skills"), path.join(bundle, "skills"), { recursive: true });
+    for (const file of publicFiles) await cp(path.join(root, file), path.join(bundle, file));
+    const name = `puretokens-skill-${manifest.version}-skills.zip`;
+    const temporaryArchive = path.join(destination, `.${name}.${process.pid}.tmp`);
+    try {
+      await rm(temporaryArchive, { force: true });
+      execFileSync("zip", ["-qr", temporaryArchive, "puretokens-skill"], { cwd: temp });
+      await rename(temporaryArchive, path.join(destination, name));
+    } finally { await rm(temporaryArchive, { force: true }); }
+    const bytes = await readFile(path.join(destination, name));
+    skillsBundle = { filename: name, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
+  } finally { await rm(temp, { recursive: true, force: true }); }
+}
+const mirrorOrigin = "https://console.puretokensx.com/releases/puretokens-skill";
 if (!sameSnapshot(sourceSnapshot, await snapshot(root, sourceScopes)) || matchingCommit(sourceSnapshot) !== sourceCommit) sourceCommit = null;
-await writeFile(path.join(destination, "release-manifest.json"), `${JSON.stringify({ schemaVersion: 2, version: manifest.version, sourceCommit, installers, files }, null, 2)}\n`);
+await writeFile(path.join(destination, "release-manifest.json"), `${JSON.stringify({ schemaVersion: 2, version: manifest.version, sourceCommit, mirrorOrigin, installers, skillsBundle, files }, null, 2)}\n`);
 console.log(sourceCommit
   ? `Prepared ${Object.keys(files).length} platform-only releases matching source commit ${sourceCommit}.`
   : `Prepared ${Object.keys(files).length} draft platform candidates. sourceCommit is unavailable because source/build inputs are not verified against a clean commit; fetch will not select these as published assets.`);

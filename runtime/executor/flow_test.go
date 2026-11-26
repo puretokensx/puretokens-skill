@@ -93,7 +93,7 @@ func TestRecordedWindowsPreserveBudgetWithoutAnotherSubmission(t *testing.T) {
 			t.Fatalf("window budget lost: %+v %v", result, err)
 		}
 	}
-	if posts != 1 || gets != 80 {
+	if posts != 1 || gets != 60 {
 		t.Fatalf("unexpected requests: posts=%d gets=%d", posts, gets)
 	}
 }
@@ -133,7 +133,7 @@ func TestRecordedFlowReattachesWithoutRefetchOrResubmission(t *testing.T) {
 		default:
 			reads++
 			state := "pending"
-			if reads > 40 {
+			if reads > 30 {
 				state = "completed"
 			}
 			io.WriteString(w, `{"id":"paid-task","status":"`+state+`"}`)
@@ -183,7 +183,7 @@ func TestRecordedFlowReattachesWithoutRefetchOrResubmission(t *testing.T) {
 	if result := decodeReceipt(t, &out); result.NextStep != "done" || result.DeliveryStatus != "delivered" {
 		t.Fatal("fully delivered task was not restored as done")
 	}
-	if posts != 1 || reads != 41 || downloads != 1 {
+	if posts != 1 || reads != 31 || downloads != 1 {
 		t.Fatalf("duplicated work: posts=%d status=%d content=%d", posts, reads, downloads)
 	}
 }

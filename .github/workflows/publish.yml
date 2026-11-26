@@ -80,7 +80,7 @@ jobs:
           gh release create "$RELEASE_TAG" --verify-tag --draft --title "$RELEASE_TAG" --notes-file "$RUNNER_TEMP/release-notes.md"
       - name: Upload only the verified release set
         run: |
-          gh release upload "$RELEASE_TAG" dist/releases/release-manifest.json dist/releases/puretokens-skill-install.sh dist/releases/puretokens-skill-install.ps1 dist/releases/puretokens-skill-fetch.sh dist/releases/puretokens-skill-fetch.ps1 "dist/releases/puretokens-skill-${RELEASE_TAG#v}-darwin-amd64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-darwin-arm64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-linux-amd64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-linux-arm64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-windows-amd64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-windows-arm64.zip"
+          gh release upload "$RELEASE_TAG" dist/releases/release-manifest.json dist/releases/puretokens-skill-install.sh dist/releases/puretokens-skill-install.ps1 dist/releases/puretokens-skill-fetch.sh dist/releases/puretokens-skill-fetch.ps1 "dist/releases/puretokens-skill-${RELEASE_TAG#v}-skills.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-darwin-amd64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-darwin-arm64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-linux-amd64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-linux-arm64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-windows-amd64.zip" "dist/releases/puretokens-skill-${RELEASE_TAG#v}-windows-arm64.zip"
       - name: Verify the actual uploaded bytes before publication
         run: |
           gh release download "$RELEASE_TAG" --dir "$RUNNER_TEMP/stable-release-assets"

@@ -115,7 +115,8 @@ func taskReceipt(request taskRequest, id, status string) receipt {
 	if _, err := time.Parse(time.RFC3339, retryAt); err != nil {
 		retryAt = ""
 	}
-	return receipt{OK: true, Kind: kind, Operation: operation, OriginalOperation: original, Model: model, TaskID: id, Status: status, RequestedCount: count, Parameters: parameters, RetryNotBefore: retryAt, ReconciliationRequired: request.ReconciliationRequired, WaitWindowsCompleted: min(2, max(0, request.WaitWindowsCompleted))}
+	waitAll := request.Poll != nil && request.Poll.WaitUntilComplete && (kind == "video" || isTaskAudio(kind))
+	return receipt{OK: true, Kind: kind, Operation: operation, OriginalOperation: original, Model: model, TaskID: id, Status: status, RequestedCount: count, Parameters: parameters, RetryNotBefore: retryAt, ReconciliationRequired: request.ReconciliationRequired, WaitWindowsCompleted: min(maxPossibleAutoWaitWindows(kind), max(0, request.WaitWindowsCompleted)), WaitUntilComplete: waitAll}
 }
 
 // A safe field name alone does not make arbitrary request text safe to persist.

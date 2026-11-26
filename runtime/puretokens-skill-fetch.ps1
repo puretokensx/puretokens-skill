@@ -66,7 +66,17 @@ function Get-OfficialAsset([string]$Url, [string]$Destination, [string]$Stage) {
     try { $script:officialReleaseMetadata = Read-Json $metadataFile } catch { Fail 'official release metadata is unreadable' }
   }
   $asset = Get-ReleaseAsset $script:officialReleaseMetadata $expectedTag $name
-  $null = Get-OfficialFile $asset.url $Destination $Stage 'application/octet-stream' -NoFallback
+  try {
+    $null = Get-OfficialFile $asset.url $Destination $Stage 'application/octet-stream' -NoFallback
+  } catch {
+    if ($script:mirrorOrigin -and $expectedTag -cne 'latest' -and $_.Exception.Message -match 'error_code=(timeout|dns_failure|connection_failure)\b') {
+      Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
+      $null = Get-OfficialFile "$script:mirrorOrigin/$expectedTag/$name" $Destination $Stage 'application/octet-stream' -NoFallback
+      $script:officialMirrorRoute = $true
+    } else {
+      throw
+    }
+  }
   if ((Get-Item -LiteralPath $Destination).Length -ne [long]$asset.size -or
       (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset.digest.Substring(7)) { Fail 'official release asset size or checksum mismatch' }
   $script:officialReleaseTag = $script:officialReleaseMetadata.tag_name
@@ -111,6 +121,12 @@ function Initialize-BootstrapMetadata([string]$MetadataFile, [string]$FetchFile)
 }
 function Get-OfficialFile([string]$Url, [string]$Destination, [string]$Stage, [string]$Accept = 'application/vnd.github+json', [switch]$NoFallback) {
   $script:installStage = $Stage
+  $downloadPrefix = 'https://github.com/puretokensx/puretokens-skill/releases/download/'
+  if (-not $NoFallback -and $script:officialMirrorRoute -and $script:mirrorOrigin -and
+      $Url.StartsWith($downloadPrefix + 'v', [StringComparison]::Ordinal)) {
+    Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
+    return Get-OfficialFile "$script:mirrorOrigin/$($Url.Substring($downloadPrefix.Length))" $Destination $Stage 'application/octet-stream' -NoFallback
+  }
   if (-not $NoFallback -and $script:officialAssetRoute -and
       $Url.StartsWith('https://github.com/puretokensx/puretokens-skill/releases/', [StringComparison]::Ordinal)) {
     return Get-OfficialAsset $Url $Destination $Stage
@@ -165,6 +181,14 @@ function Get-OfficialFile([string]$Url, [string]$Destination, [string]$Stage, [s
       $Url.StartsWith('https://github.com/puretokensx/puretokens-skill/releases/', [StringComparison]::Ordinal)) {
     return Get-OfficialAsset $Url $Destination $Stage
   }
+  if (-not $NoFallback -and -not $networkAccessDenied -and -not $securityContextUnavailable -and
+      $script:mirrorOrigin -and $category -in @('timeout','dns_failure','connection_failure') -and
+      $Url.StartsWith($downloadPrefix + 'v', [StringComparison]::Ordinal)) {
+    Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
+    $res = Get-OfficialFile "$script:mirrorOrigin/$($Url.Substring($downloadPrefix.Length))" $Destination $Stage 'application/octet-stream' -NoFallback
+    $script:officialMirrorRoute = $true
+    return $res
+  }
   if ($networkAccessDenied) { $category = 'network_access_denied' }
   if ($securityContextUnavailable) { $category = 'tls_security_context_unavailable' }
   if ($status -ge 400 -and $status -le 599) { $category = 'http_error' } elseif ($status -lt 100 -or $status -gt 599) { $status = 0 }
@@ -190,6 +214,8 @@ $downloadRoot = $null
 $script:officialReleaseMetadata = $null
 $script:officialReleaseTag = $null
 $script:officialAssetRoute = $false
+$script:officialMirrorRoute = $false
+$script:mirrorOrigin = $null
 $delegated = $false
 try {
   $script:installStage = "detect_host"
@@ -223,6 +249,10 @@ try {
   $availableVersion = $release.version
   if ($availableVersion -cnotmatch '^\d+\.\d+\.\d+$') { Fail "the stable release version is invalid" }
   if ($script:officialReleaseTag -and $script:officialReleaseTag -cne "v$availableVersion") { Fail 'the manifest version does not match the selected official release' }
+  if ($release.PSObject.Properties['mirrorOrigin'] -and $null -ne $release.mirrorOrigin -and [string]$release.mirrorOrigin -ne '') {
+    if ([string]$release.mirrorOrigin -cne 'https://console.puretokensx.com/releases/puretokens-skill') { Fail 'the stable release mirror origin is unsupported' }
+    $script:mirrorOrigin = [string]$release.mirrorOrigin
+  }
   $releaseOrigin = "https://github.com/puretokensx/puretokens-skill/releases/download/v$availableVersion"
   $selector = $release.installers.powershell
   if ($null -eq $selector -or $selector.filename -cne "puretokens-skill-install.ps1" -or $selector.sha256 -cnotmatch '^[0-9a-f]{64}$') { Fail "the stable directory selector is invalid" }
@@ -263,9 +293,29 @@ try {
     Write-Output "Pure Tokens Skills $availableVersion are already current and verified; no archive downloaded, no files changed, init not run."
     return
   }
-  $script:installStage = "download_platform_archive"
-  $null = Get-OfficialFile "$releaseOrigin/$($artifact.filename)" $archive download_platform_archive
-  if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $artifact.sha256) { Fail "published platform archive checksum mismatch" }
+  $skillsBundle = if ($release.PSObject.Properties['skillsBundle']) { $release.skillsBundle } else { $null }
+  if ($null -ne $skillsBundle -and ($skillsBundle.filename -cne "puretokens-skill-$availableVersion-skills.zip" -or $skillsBundle.sha256 -cnotmatch '^[0-9a-f]{64}$')) {
+    Fail "published skills bundle metadata is invalid"
+  }
+  $installedExecutor = Join-Path $Target ".puretokens-executor/puretokens-api.exe"
+  $reuseInstalledExecutor = $false
+  if ($Command -ne "repair" -and $null -ne $skillsBundle -and (Test-Path -LiteralPath $installedExecutor -PathType Leaf) -and
+      -not ((Get-Item -LiteralPath $installedExecutor).Attributes -band [IO.FileAttributes]::ReparsePoint) -and
+      $installed -and $installed.platform -ceq $platform -and
+      (Get-FileHash -LiteralPath $installedExecutor -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $artifact.executorSha256) {
+    if (-not $script:officialAssetRoute -or @($script:officialReleaseMetadata.assets | Where-Object { $_.name -ceq $skillsBundle.filename }).Count -eq 1) {
+      $reuseInstalledExecutor = $true
+    }
+  }
+  if ($reuseInstalledExecutor) {
+    $script:installStage = "download_skills_bundle"
+    $null = Get-OfficialFile "$releaseOrigin/$($skillsBundle.filename)" $archive download_skills_bundle
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $skillsBundle.sha256) { Fail "published skills bundle checksum mismatch" }
+  } else {
+    $script:installStage = "download_platform_archive"
+    $null = Get-OfficialFile "$releaseOrigin/$($artifact.filename)" $archive download_platform_archive
+    if ((Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $artifact.sha256) { Fail "published platform archive checksum mismatch" }
+  }
   $script:installStage = "verify_archive"
   $archiveRoot = "puretokens-skill"
   Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -281,6 +331,24 @@ try {
   [IO.Compression.ZipFile]::ExtractToDirectory($archive, $unpacked)
   $script:installStage = "verify_archive"
   $sourceRoot = Join-Path $unpacked $archiveRoot
+  if ($reuseInstalledExecutor) {
+    Get-ChildItem -LiteralPath (Join-Path $sourceRoot "runtime") -Filter "*.sh" -File -ErrorAction SilentlyContinue | Remove-Item -Force
+    $binDir = Join-Path $sourceRoot "runtime/executor/bin"
+    New-Item -ItemType Directory -Path $binDir -Force | Out-Null
+    Copy-Item -LiteralPath $installedExecutor -Destination (Join-Path $binDir "puretokens-api-$platform.exe") -Force
+    $stagedManifest = @{
+      schemaVersion = 1
+      name = "puretokens-api-executor"
+      version = $availableVersion
+      artifacts = @{
+        $platform = @{
+          path = "bin/puretokens-api-$platform.exe"
+          sha256 = $artifact.executorSha256
+        }
+      }
+    } | ConvertTo-Json -Depth 5
+    [IO.File]::WriteAllText((Join-Path $sourceRoot "runtime/executor/manifest.json"), "$stagedManifest`n", [Text.UTF8Encoding]::new($false))
+  }
   if ((Read-Json (Join-Path $sourceRoot "package.json")).version -ne $availableVersion) { Fail "the archive version does not match the stable release" }
   if ((Get-FileHash -LiteralPath (Join-Path $sourceRoot "runtime/puretokens-skill-install.ps1") -Algorithm SHA256).Hash.ToLowerInvariant() -cne $selector.sha256) { Fail "archive selector does not match the stable release" }
   if ((Get-FileHash -LiteralPath (Join-Path $sourceRoot "runtime/executor/bin/puretokens-api-$platform.exe") -Algorithm SHA256).Hash.ToLowerInvariant() -cne $artifact.executorSha256) { Fail "archive executor does not match the stable release" }

@@ -21,6 +21,7 @@
     "list": "node scripts/list-skills.mjs",
     "validate": "node scripts/validate-skills.mjs && node scripts/sync-skill-guidance.mjs --check && node scripts/sync-install-activation.mjs --check && node scripts/sync-skill-model-profiles.mjs --check && node scripts/sync-readme-media-catalog.mjs --check && npm run acceptance:validate && node scripts/executor-build-proof.mjs",
     "acceptance:validate": "node scripts/validate-host-acceptance.mjs",
+    "smoke:host": "node scripts/run-host-smoke.mjs",
     "release:validate": "npm run validate && node scripts/validate-release-version.mjs && node scripts/check-media-catalog-freshness.mjs --max-age-days 7 && npm run executor:verify",
     "docs:sync-media-models": "node scripts/sync-skill-model-profiles.mjs --write && node scripts/sync-readme-media-catalog.mjs --write",
     "docs:sync-guidance": "node scripts/sync-skill-guidance.mjs --write && node scripts/sync-install-activation.mjs --write",

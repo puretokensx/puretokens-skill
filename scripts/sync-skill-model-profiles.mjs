@@ -12,6 +12,37 @@ const targets = [
   { capability: "video", skill: "puretokens-video", defaultModel: mediaDefaultModels.video }
 ];
 
+const VIDEO_TYPICAL_DURATION_SECONDS = {
+  "grok-imagine-video": 120,
+  "grok-imagine-video-1.5-preview": 240,
+  "kling-video-motion-control-v2.6": 240,
+  "kling-video-motion-control-v3.0": 240,
+  "kling-video-v3": 240,
+  "kling-video-v3-omni": 360,
+  "kling-video-v3-turbo": 120,
+  "kling-video-v4": 360,
+  "MiniMax-H3": 240,
+  "omni-flash": 120,
+  "seedance-2.0": 240,
+  "seedance-2.0-fast": 120,
+  "seedance-2.0-mini": 120,
+  "seedance-2.5": 240,
+  "seedance-2.5-flash": 120,
+  "Super Vega 1.0-lite": 120,
+  "Super Vega 1.0-pro": 360,
+  "Super Vega 1.0-pro-fast": 120,
+  "Super Vega 1.0-pro-mini": 120,
+  "Super Vega 1.5-pro": 360,
+  "veo-3.1": 240,
+  "veo-3.1-fast": 120,
+  "veo-3.1-lite": 120,
+  "viduq3-pro": 240,
+  "viduq3-turbo": 120,
+  "viduq4-preview": 240,
+  "wan3.0-video": 240,
+  "wan3.0-video-prime": 360
+};
+
 function parseMode() {
   const write = process.argv.includes("--write");
   const check = process.argv.includes("--check");
@@ -48,6 +79,7 @@ export function buildModelIndex(catalog, capability, defaultModel) {
 export function buildModelProfile(catalog, capability, model) {
   assertModelID(model.id);
   assertPublicCatalogSchema(model.parameterSchema || {});
+  const typicalDurationSeconds = capability === "video" ? (model.typicalDurationSeconds ?? VIDEO_TYPICAL_DURATION_SECONDS[model.id] ?? 240) : undefined;
   return {
     $schema: "https://puretokensx.com/schemas/model-profile.schema.json",
     schemaVersion: 1,
@@ -55,6 +87,7 @@ export function buildModelProfile(catalog, capability, model) {
     catalogUpdatedAt: catalog.updatedAt,
     catalogCapturedAt: catalog.serviceCatalog?.capturedAt,
     id: model.id,
+    ...(typicalDurationSeconds ? { typicalDurationSeconds } : {}),
     parameterSchema: model.parameterSchema || {},
     ...(model.sourceReview ? { sourceReview: model.sourceReview } : {})
   };

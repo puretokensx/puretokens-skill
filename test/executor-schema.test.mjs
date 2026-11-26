@@ -582,8 +582,9 @@ test("request schemas reject missing submission or continuation identity", () =>
     { retry_not_before: "2026-09-05T00:00:00Z" }, { reconciliation_required: false }, { index: 1 }
   ]) rejects("executor-request.schema.json", { ...submission, ...addition });
   assert.deepEqual(validators.get("executor-request.schema.json")({ kind: "image", task_id: "fixture", requested_count: 0 }), []);
-  assert.deepEqual(validators.get("executor-request.schema.json")({ kind: "image", task_id: "fixture", poll: { max_status_reads: 40, deadline_seconds: 120 } }), []);
-  rejects("executor-request.schema.json", { kind: "image", task_id: "fixture", poll: { max_status_reads: 41 } });
+  assert.deepEqual(validators.get("executor-request.schema.json")({ kind: "image", task_id: "fixture", poll: { max_status_reads: 30, deadline_seconds: 90 } }), []);
+  rejects("executor-request.schema.json", { kind: "image", task_id: "fixture", poll: { max_status_reads: 31 } });
+  rejects("executor-request.schema.json", { kind: "image", task_id: "fixture", poll: { deadline_seconds: 91 } });
   assert.deepEqual(validators.get("executor-request.schema.json")({ kind: "video", task_id: "fixture", poll: { max_status_reads: 7 } }), []);
   rejects("executor-request.schema.json", { kind: "video", task_id: "fixture", poll: { max_status_reads: 8 } });
 });

@@ -60,7 +60,7 @@ test("common operation and recovery guidance drift is detected and repaired with
   for (const file of targets) {
     let text = await readFile(path.join(root, file), "utf8");
     if (file.endsWith("SKILL.md") || file.endsWith("usage-guide.md")) {
-      text = text.replace("原任务 `resume`；仅实际附件交付后 `delivered`", "音乐没有任务恢复");
+      text = text.replace("原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`）", "音乐没有任务恢复");
       text += "\n保留本文件独立说明。\n";
     } else text += "\n错误：下载后自动重新生成。\n";
     await writeFile(path.join(root, file), text);

@@ -1,15 +1,9 @@
 package main
 
 import (
-	"context"
-	"database/sql"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
-
-	_ "modernc.org/sqlite"
 )
 
 func credentialFromOctopRoot(root string, getenv func(string) string) (string, error) {
@@ -72,130 +66,162 @@ func credentialFromOctopDatabase(path string) (string, error) {
 	if err != nil {
 		return "", clientFormatFailure()
 	}
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
-	if !strings.HasPrefix(uri.Path, "/") {
-		uri.Path = "/" + uri.Path
-	}
-	query := url.Values{"mode": {"ro"}, "_pragma": {"query_only(1)", "trusted_schema(0)", "busy_timeout(250)"}}
-	uri.RawQuery = query.Encode()
-	db, err := sql.Open("sqlite", uri.String())
+	// Read-only B-tree + committed WAL snapshot. Never creates files, runs
+	// SQLite triggers/functions, or ignores committed WAL updates.
+	snap, err := openSQLiteSnapshot(path)
 	if err != nil {
 		return "", clientFormatFailure()
 	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	// A read transaction includes committed WAL frames. immutable=1 would
-	// silently ignore a live host's latest connection selection.
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return "", clientFormatFailure()
-	}
-	defer tx.Rollback()
+	defer snap.close()
 	for _, table := range []string{"providers", "settings"} {
-		var kind, definition string
-		if tx.QueryRowContext(ctx, "SELECT type, CASE WHEN length(CAST(sql AS BLOB)) <= 16384 THEN sql END FROM sqlite_schema WHERE name = ?", table).Scan(&kind, &definition) != nil ||
-			kind != "table" || !strings.HasPrefix(strings.ToUpper(definition), "CREATE TABLE") {
+		if _, ok := snap.table(table); !ok {
 			return "", clientFormatFailure()
 		}
 	}
-	var active string
-	err = tx.QueryRowContext(ctx, "SELECT CASE WHEN length(CAST(value AS BLOB)) <= 1024 THEN value END FROM settings WHERE key = 'active_model'").Scan(&active)
-	if err != nil && err != sql.ErrNoRows {
-		return "", clientFormatFailure()
-	}
-	if len(active) > 1024 {
+	active := ""
+	var settingsFormatErr bool
+	if err := snap.scanTable("settings", 0, func(row map[string]sqliteValue) (bool, error) {
+		key, ok := row["key"].text()
+		if !ok || key != "active_model" {
+			return true, nil
+		}
+		if row["value"].isNull() {
+			return true, nil
+		}
+		val, ok := row["value"].blobOrTextBytes()
+		if !ok || len(val) > 1024 {
+			settingsFormatErr = true
+			return false, nil
+		}
+		active = string(val)
+		return true, nil
+	}); err != nil || settingsFormatErr {
 		return "", clientFormatFailure()
 	}
 	selectedName, model, hasSelection := strings.Cut(active, "/")
 	if active != "" && (!hasSelection || selectedName == "" || model == "") {
 		return "", clientSelectionFailure()
 	}
-	rows, err := tx.QueryContext(ctx, `SELECT id,
-CASE WHEN length(CAST(name AS BLOB)) <= 1024 THEN name END,
-CASE WHEN length(CAST(kind AS BLOB)) <= 64 THEN kind END,
-CASE WHEN length(CAST(base_url AS BLOB)) <= 4096 THEN base_url END, enabled,
-CASE WHEN length(CAST(models_json AS BLOB)) <= ? THEN models_json END
-FROM providers LIMIT 129`, maxConfigBytes)
-	if err != nil {
-		return "", clientFormatFailure()
-	}
-	var selectedID int64
+	var selectedToken string
+	var hasSelectedToken bool
 	var endpoint string
 	found, count := false, 0
-	for rows.Next() {
+	var providerErr error
+	scanErr := snap.scanTable("providers", 129, func(row map[string]sqliteValue) (bool, error) {
 		count++
-		var id int64
-		var name, kind string
-		var base, models sql.NullString
-		var enabled int
-		if rows.Scan(&id, &name, &kind, &base, &enabled, &models) != nil || count > 128 || len(models.String) > maxConfigBytes {
-			rows.Close()
-			return "", clientFormatFailure()
+		if count > 128 {
+			providerErr = clientFormatFailure()
+			return false, nil
+		}
+		if _, ok := row["id"].integer(); !ok {
+			providerErr = clientFormatFailure()
+			return false, nil
+		}
+		name, okName := row["name"].text()
+		kind, okKind := row["kind"].text()
+		enabledInt, okEnabled := row["enabled"].integer()
+		if !okName || !okKind || !okEnabled || len(name) > 1024 || len(kind) > 64 {
+			providerErr = clientFormatFailure()
+			return false, nil
+		}
+		baseStr := ""
+		if !row["base_url"].isNull() {
+			baseBytes, ok := row["base_url"].blobOrTextBytes()
+			if !ok || len(baseBytes) > 4096 {
+				providerErr = clientFormatFailure()
+				return false, nil
+			}
+			baseStr = string(baseBytes)
+		}
+		modelsStr := ""
+		if !row["models_json"].isNull() {
+			modelsBytes, ok := row["models_json"].blobOrTextBytes()
+			if !ok || len(modelsBytes) > maxConfigBytes {
+				providerErr = clientFormatFailure()
+				return false, nil
+			}
+			modelsStr = string(modelsBytes)
 		}
 		if active != "" && name != selectedName {
-			continue
+			return true, nil
 		}
-		if enabled != 1 || !matchesPureTokensEndpoint(base.String, "", "/", "/v1", "/v1/") {
+		if enabledInt != 1 || !matchesPureTokensEndpoint(baseStr, "", "/", "/v1", "/v1/") {
 			if active != "" {
-				rows.Close()
-				return "", clientSelectionFailure()
+				providerErr = clientSelectionFailure()
+				return false, nil
 			}
-			continue
+			return true, nil
 		}
 		if found {
-			rows.Close()
-			return "", credentialFailure("active_connection_ambiguous", "Octop has multiple matching saved connections; no API request was sent.", "")
+			providerErr = credentialFailure("active_connection_ambiguous", "Octop has multiple matching saved connections; no API request was sent.", "")
+			return false, nil
 		}
-		value, parseErr := parseClientJSON([]byte(models.String), false)
+		value, parseErr := parseClientJSON([]byte(modelsStr), false)
 		declarations, isArray := value.([]any)
 		if kind != "openai" || parseErr != nil || !isArray || len(declarations) == 0 || len(declarations) > 160 {
-			rows.Close()
-			return "", clientFormatFailure()
+			providerErr = clientFormatFailure()
+			return false, nil
 		}
 		eligible := false
 		for _, raw := range declarations {
 			declaration := jsonObject(raw)
 			if declaration == nil || jsonString(declaration["id"]) == "" {
-				rows.Close()
-				return "", clientFormatFailure()
+				providerErr = clientFormatFailure()
+				return false, nil
 			}
-			enabled, embedding := true, false
-			for key, target := range map[string]*bool{"enabled": &enabled, "embedding": &embedding} {
+			enabledFlag, embedding := true, false
+			for key, target := range map[string]*bool{"enabled": &enabledFlag, "embedding": &embedding} {
 				if value, exists := declaration[key]; exists {
 					flag, ok := value.(bool)
 					if !ok {
-						rows.Close()
-						return "", clientFormatFailure()
+						providerErr = clientFormatFailure()
+						return false, nil
 					}
 					*target = flag
 				}
 			}
-			if (model == "" || jsonString(declaration["id"]) == model) && enabled && !embedding &&
+			if (model == "" || jsonString(declaration["id"]) == model) && enabledFlag && !embedding &&
 				!strings.EqualFold(jsonString(declaration["task"]), "embedding") {
 				eligible = true
 			}
 		}
 		if !eligible {
-			rows.Close()
-			return "", clientSelectionFailure()
+			providerErr = clientSelectionFailure()
+			return false, nil
 		}
-		selectedID, endpoint, found = id, base.String, true
+		if row["api_key"].isNull() {
+			providerErr = clientFormatFailure()
+			return false, nil
+		}
+		keyBytes, ok := row["api_key"].blobOrTextBytes()
+		if !ok || len(keyBytes) > 16384 {
+			providerErr = clientFormatFailure()
+			return false, nil
+		}
+		selectedToken = string(keyBytes)
+		clear(keyBytes)
+		hasSelectedToken = true
+		endpoint, found = baseStr, true
+		return true, nil
+	})
+	if providerErr != nil {
+		clearString(&selectedToken)
+		return "", providerErr
 	}
-	rowErr := rows.Err()
-	rows.Close()
-	if rowErr != nil || !found {
+	if scanErr != nil {
+		clearString(&selectedToken)
+		return "", clientFormatFailure()
+	}
+	if !found {
 		return "", clientSelectionFailure()
 	}
-	// Only the endpoint-verified row's credential is projected, never a dump.
-	var token sql.NullString
-	if tx.QueryRowContext(ctx, "SELECT CASE WHEN length(CAST(api_key AS BLOB)) <= 16384 THEN api_key END FROM providers WHERE id = ?", selectedID).Scan(&token) != nil || !token.Valid {
+	if !hasSelectedToken {
 		return "", clientFormatFailure()
 	}
 	after, err := checkOctopDatabasePath(path)
 	if err != nil || !os.SameFile(before, after) {
+		clearString(&selectedToken)
 		return "", clientFormatFailure()
 	}
-	return strictInlineCredential(endpoint, token.String)
+	return strictInlineCredential(endpoint, selectedToken)
 }

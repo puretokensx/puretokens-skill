@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 )
@@ -64,4 +65,46 @@ func prepareReviewedVideoOperation(request *taskRequest) error {
 	}
 	request.MediaOperation = "video_generation"
 	return nil
+}
+
+var reviewedVideoTypicalDurations = map[string]int{
+	"grok-imagine-video":             120,
+	"grok-imagine-video-1.5-preview": 240,
+	"kling-video-motion-control-v2.6": 240,
+	"kling-video-motion-control-v3.0": 240,
+	"kling-video-v3":                 240,
+	"kling-video-v3-omni":            360,
+	"kling-video-v3-turbo":           120,
+	"kling-video-v4":                 360,
+	"MiniMax-H3":                     240,
+	"omni-flash":                     120,
+	"seedance-2.0":                   240,
+	"seedance-2.0-fast":              120,
+	"seedance-2.0-mini":              120,
+	"seedance-2.5":                   240,
+	"seedance-2.5-flash":             120,
+	"Super Vega 1.0-lite":            120,
+	"Super Vega 1.0-pro":             360,
+	"Super Vega 1.0-pro-fast":        120,
+	"Super Vega 1.0-pro-mini":        120,
+	"Super Vega 1.5-pro":             360,
+	"veo-3.1":                        240,
+	"veo-3.1-fast":                   120,
+	"veo-3.1-lite":                   120,
+	"viduq3-pro":                     240,
+	"viduq3-turbo":                   120,
+	"viduq4-preview":                 240,
+	"wan3.0-video":                   240,
+	"wan3.0-video-prime":             360,
+}
+
+func videoTypicalDurationSeconds(model, profilesRoot string) int {
+	if profilesRoot != "" && validModelID(model) {
+		file := filepath.Join(profilesRoot, "puretokens-video", "references", "profiles", model+".json")
+		var p modelProfile
+		if body, err := readBoundedFile(file, maxResponseBytes); err == nil && json.Unmarshal(body, &p) == nil && p.TypicalDurationSeconds >= 15 && p.TypicalDurationSeconds <= 600 {
+			return p.TypicalDurationSeconds
+		}
+	}
+	return reviewedVideoTypicalDurations[model]
 }

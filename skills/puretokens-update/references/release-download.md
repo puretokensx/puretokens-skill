@@ -67,8 +67,17 @@ the rest of this invocation uses the official asset API directly.
   for the archive. The one metadata lookup and one alternate request are
   separately bounded by the same limits; total failure time can therefore
   increase. There is no retry loop or guarantee of recovery.
-- Permission, TLS, DNS, connection, timeout, local I/O, 401/403/404/429 and
-  integrity failures stop. A failed alternate request also stops. Never
-  switch versions, sources, hosts or credentials to get around a failure.
+- Permission, TLS, local I/O, 401/403/404/429 and integrity failures stop.
+  When the GitHub-verified `release-manifest.json` declares the fixed official
+  byte mirror (`https://console.puretokensx.com/releases/puretokens-skill`),
+  a pinned `vMAJOR.MINOR.PATCH/<asset>` download that fails with `timeout`,
+  `dns_failure` or `connection_failure` on GitHub may try that official mirror
+  at most once and must still pass the exact SHA-256 (and size) from the GitHub
+  manifest/metadata before extraction or execution. The mirror never serves
+  `release-manifest.json` and never introduces a second trust root.
+- When upgrading an installation whose verified local executor binary already
+  matches the target release's `executorSha256` and `platform`, fetch downloads
+  the compact `puretokens-skill-<version>-skills.zip` text bundle (`skillsBundle`)
+  instead of re-downloading the platform binary archive.
 - Same-version integrity success still skips archive download, writes and
   init. No media POST or paid task is part of installation acceptance.

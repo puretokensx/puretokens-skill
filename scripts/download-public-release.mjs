@@ -27,6 +27,7 @@ export async function downloadPublicRelease(tag, directory, {request=anonymousRe
   const metadata=JSON.parse((await request(api+'/latest','application/vnd.github+json',2097152)).toString('utf8'));
   const names=['release-manifest.json','puretokens-skill-fetch.sh','puretokens-skill-fetch.ps1',
     'puretokens-skill-install.sh','puretokens-skill-install.ps1',
+    'puretokens-skill-'+tag.slice(1)+'-skills.zip',
     ...['darwin-amd64','darwin-arm64','linux-amd64','linux-arm64','windows-amd64','windows-arm64'].map(p=>'puretokens-skill-'+tag.slice(1)+'-'+p+'.zip')];
   if(metadata.tag_name!==tag || metadata.draft!==false || metadata.prerelease!==false ||
       !Array.isArray(metadata.assets) || metadata.assets.length!==names.length) throw new Error('Latest stable release does not match the expected complete release.');

@@ -47,10 +47,7 @@ func runPollingRequestTimeline(t *testing.T, request taskRequest, reply func(int
 	t.Helper()
 	start := pollingFixtureTime
 	now := start
-	budget := 120 * time.Second
-	if request.Kind == "video" {
-		budget = 300 * time.Second
-	}
+	budget := time.Duration(waitWindowSeconds) * time.Second
 	override := request.Poll
 	if override != nil && override.DeadlineSecs > 0 && time.Duration(override.DeadlineSecs)*time.Second < budget {
 		budget = time.Duration(override.DeadlineSecs) * time.Second
@@ -179,11 +176,11 @@ func TestImagePollingKeepsDeadlineAndReadBounds(t *testing.T) {
 		count    int
 		lastRead time.Duration
 	}{
-		{"default deadline", nil, 0, 39, 119 * time.Second},
+		{"default deadline", nil, 0, 29, 89 * time.Second},
 		{"shorter window", &pollRequest{DeadlineSecs: 8}, 0, 1, 5 * time.Second},
 		{"lower read limit", &pollRequest{MaxStatusReads: 3}, 0, 3, 11 * time.Second},
-		{"server delays hit read limit first", nil, 1, 40, 44 * time.Second},
-		{"oversized overrides cannot extend window", &pollRequest{MaxStatusReads: 100, DeadlineSecs: 300}, 0, 39, 119 * time.Second},
+		{"server delays hit read limit first", nil, 1, 30, 34 * time.Second},
+		{"oversized overrides cannot extend window", &pollRequest{MaxStatusReads: 100, DeadlineSecs: 300}, 0, 29, 89 * time.Second},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			result, reads, err := runPollingTimeline(t, "image", test.override, func(int, time.Duration) pollingReply {
@@ -201,7 +198,7 @@ func TestImagePollingStopsOnUnsafeContinuation(t *testing.T) {
 		name  string
 		reply pollingReply
 	}{
-		{"retry exceeds remaining budget", pollingReply{status: 429, retry: 118}},
+		{"retry exceeds remaining budget", pollingReply{status: 429, retry: 88}},
 		{"rate limit without retry", pollingReply{status: 429}},
 		{"server failure", pollingReply{status: 503}},
 		{"unknown status", pollingReply{state: "unrecognized"}},
@@ -222,7 +219,7 @@ func TestImagePollingStopsOnUnsafeContinuation(t *testing.T) {
 
 func TestVideoPollingRetainsExistingSchedule(t *testing.T) {
 	result, reads, err := runPollingTimeline(t, "video", nil, func(int, time.Duration) pollingReply { return pollingReply{} })
-	want := []time.Duration{5 * time.Second, 15 * time.Second, 35 * time.Second, 75 * time.Second, 135 * time.Second, 195 * time.Second, 255 * time.Second}
+	want := []time.Duration{5 * time.Second, 13 * time.Second, 25 * time.Second, 40 * time.Second, 55 * time.Second, 70 * time.Second, 85 * time.Second}
 	if err != nil || !result.OK || result.WaitOutcome != "window_ended" || !reflect.DeepEqual(reads, want) {
 		t.Fatalf("video schedule changed: %+v reads=%v err=%v", result, reads, err)
 	}
@@ -382,7 +379,7 @@ func TestImageOlderRecordsContinueWithoutInventingInitialWait(t *testing.T) {
 	}
 	request := taskRequest{Kind: "image", TaskID: "paid-task"}
 	result, reads, err := runPollingRequestTimeline(t, request, func(int, time.Duration) pollingReply { return pollingReply{} })
-	if err != nil || !result.OK || result.WaitOutcome != "window_ended" || len(reads) != 40 || reads[0] != 0 || reads[len(reads)-1] != 117*time.Second {
+	if err != nil || !result.OK || result.WaitOutcome != "window_ended" || len(reads) != 30 || reads[0] != 0 || reads[len(reads)-1] != 87*time.Second {
 		t.Fatalf("continuation window is unbounded: %+v reads=%v err=%v", result, reads, err)
 	}
 }

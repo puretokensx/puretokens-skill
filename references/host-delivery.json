@@ -1,7 +1,7 @@
 {
   "$schema": "https://puretokensx.com/schemas/host-delivery.schema.json",
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-07",
+  "reviewedAt": "2026-11-25",
   "scope": "delivery_guidance_not_real_host_acceptance",
   "defaultProtocol": "session-native",
   "ordinaryGenerationPreflight": false,
@@ -22,9 +22,9 @@
         "video",
         "audio"
       ],
-      "requirement": "当前会话已有工具或宿主说明明确支持该类本地文件；不假设每个终端、插件或聊天面板都能渲染附件。",
+      "requirement": "当前会话已有工具或宿主说明明确支持向用户发送本地媒体附件；不假设每个终端、插件或聊天面板都能发送附件。",
       "action": "按当前工具的实际参数传入执行器校验后的绝对路径，或采用宿主明确声明的本地媒体格式。只发送已有文件，不重下、不转换、不安装插件或另接传输。",
-      "confirmation": "原生工具确认接收，或宿主明确规定该媒体项发送成功即完成文件交接，才记录已交付；仅返回本地路径、打印标签或读取文件给模型看不算。",
+      "confirmation": "原生工具确认接收文件交接后，执行 `delivered --record <文件> --index <索引> --method attached`（省略 `--method` 默认即为 `attached`）；仅读取文件给模型看不能记为 `attached`。",
       "evidenceKind": "current_session_contract",
       "evidence": "依据当前会话实际提供的工具 schema 与宿主指令；注册表、目录、init 和下载成功均不能代替。",
       "sources": []
@@ -42,9 +42,9 @@
       ],
       "requirement": "当前 Codex Desktop 会话明确声明以 Markdown 图片语法展示本地图片、视频或音频；这是当前应用的条件协议，不推广至 Codex CLI、IDE 或远程执行模式。",
       "action": "在用户可见回复中发出 ![图片](/absolute/output.png)、![视频](/absolute/output.mp4) 或 ![音频](/absolute/output.mp3)，路径必须来自本次已校验结果，使用真实绝对路径；有原生预览或附件工具时按其 schema 使用。",
-      "confirmation": "先发送当前应用声明支持的媒体项，再按该协议判断是否完成交接；不能在尚未发送回复时预先标记 delivered，也不能据此声称用户已经打开或播放。",
+      "confirmation": "发出当前应用声明支持的本地媒体语法后，执行 `delivered --record <文件> --index <索引> --method rendered_inline`（有原生附件工具时用 `attached`）；不能据此声称用户已经打开或播放。",
       "evidenceKind": "current_session_contract",
-      "evidence": "Codex Desktop 当前会话注入的 Images/Visuals/Files 协议；未得到这一声明的会话使用通用原生文件协议。公开通用文档不作为此格式的静态保证。",
+      "evidence": "Codex Desktop 当前会话注入的 Images/Visuals/Files 协议；未得到这一声明的会话使用通用原生文件协议或本地路径协议。公开通用文档不作为此格式的静态保证。",
       "sources": []
     },
     {
@@ -59,7 +59,7 @@
       ],
       "requirement": "当前聊天确实提供 artifacts 工具且接受当前工作区的本地文件。官方页面将其标为 Preview；功能入口或工具不可用时，不虚构调用。",
       "action": "按实际工具 schema 提交校验后的本地图片或视频。工具每次更新会替换当前 artifacts 列表，更新时保留本次任务已经展示的其他文件；不把用户输入图片功能当作输出交付能力。",
-      "confirmation": "以工具确认文件已进入 artifacts／媒体展示为交接依据；聊天中的裸路径和未验证预览不算。音频仍使用当前会话明确提供的原生能力，不能从图片／视频文档推断。",
+      "confirmation": "工具确认文件已进入 artifacts／媒体展示后，执行 `delivered --record <文件> --index <索引> --method rendered_inline`；不可用时改按已校验本地路径协议以 `path_presented` 记账。音频仍使用当前会话明确提供的原生能力或本地路径协议。",
       "evidenceKind": "official_documentation",
       "evidence": "VS Code 官方 Artifacts 页面：图片和视频 carousel、内置 artifacts 工具、每次更新替换列表。文档说明不是本项目实机验收。",
       "sources": [
@@ -77,19 +77,155 @@
         "video"
       ],
       "requirement": "当前是 Claude Desktop 本地 Code 会话。官方文档只声明用户点击聊天中的本地图片／视频路径可在 Browser pane 打开。",
-      "action": "可提供已校验文件的本地入口供用户点击；如当前会话另有原生附件工具，优先按通用协议交付。只靠文件入口不能承诺聊天已附加媒体，音频能力不从这段文档推断。",
-      "confirmation": "文件入口本身不完成附件交付，不据此执行 delivered。只有当前宿主确认实际文件交接，或用户明确确认该原文件已经收到，才更新交付记录；不代用户控制浏览器验证。",
+      "action": "如当前会话另有原生附件工具，优先按通用协议以 `attached` 交付；否则向用户提供已校验原文件的可点击本地路径入口，不承诺聊天已附加媒体，音频能力不从这段文档推断。",
+      "confirmation": "仅提供可点击本地路径入口时，执行 `delivered --record <文件> --index <索引> --method path_presented`，如实记录路径交接而不冒充附件；不代用户控制浏览器验证。",
       "evidenceKind": "official_documentation",
       "evidence": "Claude Code Desktop 官方 Preview your app：点击图片／视频文件路径打开预览。该入口不是新的 API 传输或本项目附件验收。",
       "sources": [
         "https://code.claude.com/docs/en/desktop#preview-your-app"
       ]
+    },
+    {
+      "id": "claude-code-local-handoff",
+      "title": "Claude Code 的终端与 IDE 本地文件交接",
+      "modes": [
+        "cli-local",
+        "ide-local"
+      ],
+      "media": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "requirement": "当前是 Claude Code 本地终端或 IDE 插件会话，且会话未提供向用户发送媒体附件的输出工具。",
+      "action": "保留执行器校验后的绝对路径原文件；绝不调用 Read 工具读取生成的图片／音视频充当交付（Read 仅输入给模型，用户不可见）。在回复中给出完整绝对路径与可点击 file:// 链接，本机终端可附不自动执行的系统打开提示（macOS `open`、Windows `Invoke-Item`、Linux `xdg-open`）。",
+      "confirmation": "向用户输出已校验路径入口后，执行 `delivered --record <文件> --index <索引> --method path_presented`，继续多图或清单的下一项；如实说明已保存至本地路径，不声称已附加到对话。",
+      "evidenceKind": "current_session_contract",
+      "evidence": "依据 Claude Code 当前会话工具声明：无媒体输出附件工具时按 `path_presented` 如实记账，不阻塞任务完成。",
+      "sources": []
+    },
+    {
+      "id": "codex-cli-local-handoff",
+      "title": "Codex CLI 与 IDE 的本地路径交接",
+      "modes": [
+        "cli-local",
+        "ide-local"
+      ],
+      "media": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "requirement": "当前是 Codex CLI 终端或未声明本地媒体内嵌协议的 IDE 会话。",
+      "action": "与 Codex Desktop 的内嵌协议区分：不在纯文本终端用 Markdown 图片语法伪装播放音视频。直接给出已校验原文件的绝对路径与格式信息，可附不自动执行的本机打开命令提示。",
+      "confirmation": "向用户输出已校验路径后，执行 `delivered --record <文件> --index <索引> --method path_presented`；仅当前会话明确注入 Desktop 媒体协议时才使用 `rendered_inline`。",
+      "evidenceKind": "current_session_contract",
+      "evidence": "依据当前 Codex CLI／IDE 会话工具与协议边界，如实区分终端路径交接与桌面内嵌展示。",
+      "sources": []
+    },
+    {
+      "id": "gemini-cli-local-handoff",
+      "title": "Gemini CLI 的终端本地路径交接",
+      "modes": [
+        "cli-local"
+      ],
+      "media": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "requirement": "当前是 Gemini CLI 本地终端会话，无原生媒体输出附件工具。",
+      "action": "将生成产物保存在用户明确或可访问的输出目录，不把媒体字节读回上下文，也不自动运行打开程序；在回复中清晰列出校验后的绝对路径及本机打开方式提示。",
+      "confirmation": "输出已校验本地路径后，执行 `delivered --record <文件> --index <索引> --method path_presented`，不冒充附件交接。",
+      "evidenceKind": "current_session_contract",
+      "evidence": "依据 Gemini CLI 当前会话工具集合：终端环境无附件发送工具时采用 `path_presented` 如实完成记录。",
+      "sources": []
+    },
+    {
+      "id": "opencode-local-handoff",
+      "title": "OpenCode 的桌面与 TUI 本地文件交接",
+      "modes": [
+        "desktop-local",
+        "cli-local"
+      ],
+      "media": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "requirement": "当前是 OpenCode 本地桌面或 TUI／CLI 会话。",
+      "action": "若当前桌面会话显式提供媒体附件或内嵌展示工具，优先按其 schema 传入已校验绝对路径；标准 TUI／CLI 无媒体输出工具时，直接向用户展示已校验绝对路径及打开提示，不读取媒体充当展示。",
+      "confirmation": "原生附件工具成功用 `--method attached`，内嵌渲染用 `--method rendered_inline`，纯终端路径展示执行 `delivered --record <文件> --index <索引> --method path_presented`。",
+      "evidenceKind": "current_session_contract",
+      "evidence": "依据当前 OpenCode 会话实际暴露的工具能力选择对应交付等级，避免 TUI 会话卡在待交付。",
+      "sources": []
+    },
+    {
+      "id": "trae-ide-local-handoff",
+      "title": "TRAE 与 TRAE SOLO 的工作区文件交接",
+      "modes": [
+        "ide-local"
+      ],
+      "media": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "requirement": "当前是 TRAE 或 TRAE SOLO 本地 IDE 会话。",
+      "action": "若当前聊天面板提供原生媒体附件工具，优先按通用协议发送；否则将已校验产物保存在当前工作区或用户指定目录，在回复中给出可点击工作区文件路径／file:// 链接，方便直接在 IDE 预览标签页打开。",
+      "confirmation": "原生附件工具确认接收时用 `--method attached`；通过可点击工作区路径交接时执行 `delivered --record <文件> --index <索引> --method path_presented`。",
+      "evidenceKind": "current_session_contract",
+      "evidence": "依据当前 TRAE 会话实际工具列表与本地 IDE 文件打开方式如实记录交付等级。",
+      "sources": []
+    },
+    {
+      "id": "workbuddy-local-handoff",
+      "title": "WorkBuddy 的本地产物与路径交接",
+      "modes": [
+        "desktop-local",
+        "ide-local",
+        "cli-local"
+      ],
+      "media": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "requirement": "当前是 WorkBuddy 本地会话。",
+      "action": "若当前会话声明支持本地文件卡片或原生附件工具，传入已校验绝对路径直接展示；未提供媒体输出工具时，向用户给出已校验原文件的可点击绝对路径与大小／格式摘要。",
+      "confirmation": "原生附件用 `--method attached`、内嵌卡片用 `--method rendered_inline`、仅路径入口执行 `delivered --record <文件> --index <索引> --method path_presented`。",
+      "evidenceKind": "current_session_contract",
+      "evidence": "依据当前 WorkBuddy 会话工具声明如实分级记账，不虚构未声明卡片或附件能力。",
+      "sources": []
+    },
+    {
+      "id": "verified-local-path",
+      "title": "无媒体输出工具时的已校验本地路径交接",
+      "modes": [
+        "desktop-local",
+        "ide-local",
+        "cli-local",
+        "remote"
+      ],
+      "media": [
+        "image",
+        "video",
+        "audio"
+      ],
+      "requirement": "当前会话未提供原生媒体附件（`attached`）或对话内本地媒体渲染（`rendered_inline`）工具，且执行器已完成原文件字节与格式校验。",
+      "action": "保留执行器校验后的绝对路径原文件，向用户给出完整路径（支持链接的面板附 file:// 链接，本机终端可提示不自动执行的系统打开命令；远程会话须明确标明为远端路径），绝不把文件读给模型充当交付，也不声称聊天已附加媒体。",
+      "confirmation": "向用户提供已校验路径说明后，执行 `delivered --record <文件> --index <索引> --method path_presented`，如实完成本项记录并推进后续索引，不冒充附件交接或播放验收。",
+      "evidenceKind": "current_session_contract",
+      "evidence": "依据当前会话工具 schema 确无媒体输出通道及执行器本地完整性证明；记录等级为 `path_presented`。",
+      "sources": []
     }
   ],
   "hosts": [
     {
       "id": "claude-code",
       "protocols": [
+        "claude-code-local-handoff",
+        "verified-local-path",
         "session-native"
       ]
     },
@@ -97,36 +233,47 @@
       "id": "codex",
       "protocols": [
         "codex-desktop-local-media",
+        "codex-cli-local-handoff",
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "workbuddy",
       "protocols": [
+        "workbuddy-local-handoff",
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "gemini-cli",
       "protocols": [
+        "gemini-cli-local-handoff",
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "grok-build",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "opencode",
       "protocols": [
+        "opencode-local-handoff",
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "trae",
       "protocols": [
+        "trae-ide-local-handoff",
+        "verified-local-path",
         "session-native"
       ]
     },
@@ -134,60 +281,70 @@
       "id": "claude-desktop",
       "protocols": [
         "claude-desktop-preview-entry",
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "dsh-desktop",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "deepseek-harness",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "minimax-code",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "zcode",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "kimi-code",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "qoder",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "pi",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "hermes",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "evox",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
@@ -195,60 +352,70 @@
       "id": "vscode",
       "protocols": [
         "vscode-artifacts",
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "octop",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "oh-my-pi",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "minimax-code-cli",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "qwen-code",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "codebuddy-code",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "copilot-cli",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "factory-droid",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "mimo-coder",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     },
     {
       "id": "paseo",
       "protocols": [
+        "verified-local-path",
         "session-native"
       ]
     }

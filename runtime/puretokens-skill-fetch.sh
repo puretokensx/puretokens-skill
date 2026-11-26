@@ -7,6 +7,8 @@ stage=arguments
 failure_reported=false
 download_root=
 official_asset_route=false
+official_mirror_route=false
+mirror_origin=
 fail() {
   failure_reported=true
   case "$*" in
@@ -190,6 +192,12 @@ project_release_asset() {
   ' "$1"
 }
 download() {
+  if [ "$official_mirror_route" = true ]; then
+    case "$1" in
+      https://github.com/puretokensx/puretokens-skill/releases/download/v*)
+        mirror_download "$1" "$2" "$3"; return ;;
+    esac
+  fi
   if [ "$official_asset_route" = true ]; then
     api_download "$1" "$2" "$3"; return
   fi
@@ -202,7 +210,20 @@ download() {
         api_download "$1" "$2" "$3"; return ;;
     esac
   fi
+  if [ -n "$mirror_origin" ]; then
+    case "$download_error:$1" in
+      timeout:https://github.com/puretokensx/puretokens-skill/releases/download/v*|dns_failure:https://github.com/puretokensx/puretokens-skill/releases/download/v*|connection_failure:https://github.com/puretokensx/puretokens-skill/releases/download/v*)
+        mirror_download "$1" "$2" "$3"; return ;;
+    esac
+  fi
   download_failure "$3"
+}
+mirror_download() {
+  mirror_suffix=${1#https://github.com/puretokensx/puretokens-skill/releases/download/}
+  printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
+  download_once "$mirror_origin/$mirror_suffix" "$2" "$3" application/octet-stream
+  [ -z "$download_error" ] || download_failure "$3"
+  official_mirror_route=true
 }
 api_download() {
   asset_name=${1##*/}
@@ -224,6 +245,16 @@ api_download() {
 $asset_projection
 EOF
   download_once "https://api.github.com/repos/puretokensx/puretokens-skill/releases/assets/$api_asset_id" "$2" "$3" application/octet-stream "$api_asset_size"
+  if [ -n "$download_error" ] && [ -n "$mirror_origin" ] && [ "$expected_tag" != latest ]; then
+    case "$download_error" in
+      timeout|dns_failure|connection_failure)
+        printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
+        download_once "$mirror_origin/$expected_tag/$asset_name" "$2" "$3" application/octet-stream "$api_asset_size"
+        [ -z "$download_error" ] || download_failure "$3"
+        official_mirror_route=true ;;
+      *) download_failure "$3" ;;
+    esac
+  fi
   [ -z "$download_error" ] || download_failure "$3"
   [ "$(wc -c < "$2" | tr -d ' ')" = "$api_asset_size" ] && [ "$(sha256_file "$2")" = "$api_asset_sha" ] || fail "official release asset size or checksum mismatch"
   official_asset_route=true
@@ -271,6 +302,10 @@ printf '%s\n' "$source_commit" | grep -Eq '^[0-9a-f]{40}$' || fail "the stable r
 available_version=$(json_string "$download_root/release.json" version)
 version_valid "$available_version" || fail "the stable release version is invalid"
 [ -z "${api_release_tag:-}" ] || [ "$api_release_tag" = "v$available_version" ] || fail "the manifest version does not match the selected official release"
+mirror_origin=$(json_string "$download_root/release.json" mirrorOrigin)
+if [ -n "$mirror_origin" ] && [ "$mirror_origin" != "https://console.puretokensx.com/releases/puretokens-skill" ]; then
+  fail "the stable release mirror origin is unsupported"
+fi
 release_origin="https://github.com/puretokensx/puretokens-skill/releases/download/v$available_version"
 sed -n '/"shell"[[:space:]]*:/,/}/p' "$download_root/release.json" > "$download_root/selector.json"
 selector_name=$(json_string "$download_root/selector.json" filename)
@@ -326,8 +361,29 @@ if [ "$installed_version" = "$available_version" ] && [ "$command_name" != repai
   exit 0
 fi
 command -v unzip >/dev/null 2>&1 || fail "ZIP extraction is unavailable; use a host session with native ZIP support"
-download "$release_origin/$filename" "$download_root/source.zip" download_platform_archive
-[ "$(sha256_file "$download_root/source.zip")" = "$checksum" ] || fail "published platform archive checksum mismatch"
+sed -n '/"skillsBundle"[[:space:]]*:/,/}/p' "$download_root/release.json" > "$download_root/skills-bundle.json"
+skills_bundle_name=$(json_string "$download_root/skills-bundle.json" filename)
+skills_bundle_checksum=$(json_string "$download_root/skills-bundle.json" sha256)
+if [ -n "$skills_bundle_name" ] || [ -n "$skills_bundle_checksum" ]; then
+  [ "$skills_bundle_name" = "puretokens-skill-$available_version-skills.zip" ] || fail "published skills bundle metadata is invalid"
+  printf '%s\n' "$skills_bundle_checksum" | grep -Eq '^[0-9a-f]{64}$' || fail "published skills bundle checksum is invalid"
+fi
+reuse_installed_executor=false
+installed_executor="$target/.puretokens-executor/puretokens-api"
+if [ "$command_name" != repair ] && [ -n "$skills_bundle_name" ] && [ -f "$installed_executor" ] && [ ! -L "$installed_executor" ] &&
+   [ "$(json_string "$target/.puretokens-executor/runtime.json" platform)" = "$platform" ] &&
+   [ "$(sha256_file "$installed_executor")" = "$executor_checksum" ]; then
+  if [ "$official_asset_route" != true ] || project_release_asset "$download_root/github-release.json" "v$available_version" "$skills_bundle_name" >/dev/null 2>&1; then
+    reuse_installed_executor=true
+  fi
+fi
+if [ "$reuse_installed_executor" = true ]; then
+  download "$release_origin/$skills_bundle_name" "$download_root/source.zip" download_skills_bundle
+  [ "$(sha256_file "$download_root/source.zip")" = "$skills_bundle_checksum" ] || fail "published skills bundle checksum mismatch"
+else
+  download "$release_origin/$filename" "$download_root/source.zip" download_platform_archive
+  [ "$(sha256_file "$download_root/source.zip")" = "$checksum" ] || fail "published platform archive checksum mismatch"
+fi
 archive_root=puretokens-skill
 stage=verify_archive
 
@@ -344,6 +400,13 @@ mkdir "$download_root/unpacked" 2>/dev/null
 unzip -q "$download_root/source.zip" -d "$download_root/unpacked" 2>/dev/null || fail "the archive could not be extracted; check available disk space and temporary-directory write permission"
 stage=verify_archive
 source_root="$download_root/unpacked/$archive_root"
+if [ "$reuse_installed_executor" = true ]; then
+  rm -f "$source_root/runtime/"*.ps1 2>/dev/null || true
+  mkdir -p "$source_root/runtime/executor/bin" 2>/dev/null || fail "cannot stage verified local executor"
+  cp "$installed_executor" "$source_root/runtime/executor/bin/puretokens-api-$platform" 2>/dev/null || fail "cannot copy verified local executor"
+  chmod 755 "$source_root/runtime/executor/bin/puretokens-api-$platform" 2>/dev/null || fail "cannot set verified local executor permissions"
+  { printf '{\n  "schemaVersion": 1,\n  "name": "puretokens-api-executor",\n  "version": "%s",\n  "artifacts": {\n    "%s": {\n      "path": "bin/puretokens-api-%s",\n      "sha256": "%s"\n    }\n  }\n}\n' "$available_version" "$platform" "$platform" "$executor_checksum" > "$source_root/runtime/executor/manifest.json"; } 2>/dev/null || fail "cannot write staged executor manifest"
+fi
 [ "$(json_string "$source_root/package.json" version)" = "$available_version" ] || fail "the archive version does not match the stable release"
 [ "$(sha256_file "$source_root/runtime/puretokens-skill-install.sh")" = "$selector_checksum" ] || fail "archive selector does not match the stable release"
 [ "$(sha256_file "$source_root/runtime/executor/bin/puretokens-api-$platform")" = "$executor_checksum" ] || fail "archive executor does not match the stable release"

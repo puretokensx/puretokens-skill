@@ -178,6 +178,19 @@
         "maximum": 7
       }
     },
+    "delivery_methods": {
+      "type": "object",
+      "patternProperties": {
+        "^[0-7]$": {
+          "enum": [
+            "attached",
+            "rendered_inline",
+            "path_presented"
+          ]
+        }
+      },
+      "additionalProperties": false
+    },
     "download_proofs": {
       "type": "object",
       "patternProperties": {
@@ -221,8 +234,11 @@
     "wait_windows_completed": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 2,
-      "description": "Saturated count of completed foreground wait windows. Preserve across continuation; two ends automatic continuation."
+      "maximum": 7,
+      "description": "Saturated count of completed 90-second foreground wait windows. Preserve across continuation; default conservative cap is 2 windows, up to 7 when wait_until_complete is set."
+    },
+    "wait_until_complete": {
+      "type": "boolean"
     },
     "last_failure": {
       "type": "object",
@@ -305,6 +321,10 @@
   },
   "additionalProperties": false,
   "allOf": [
+    {
+      "if": {"required": ["kind"], "properties": {"kind": {"const": "image"}}},
+      "then": {"properties": {"wait_windows_completed": {"maximum": 2}, "wait_until_complete": {"const": false}}}
+    },
     {
       "if": {
         "properties": {

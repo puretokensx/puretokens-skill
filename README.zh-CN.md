@@ -6,11 +6,7 @@
 
 用于检查 Pure Tokens 连接、余额与模型目录，生成图片、视频和音频，用 Jev 评估文本，以及生成文本向量和相关性重排的官方 Skills。
 
-0.19.0 恢复 `puretokensx/puretokens-skill` 的稳定版下载，增加本地安装恢复、模型替代建议、线上分组指引和产品帮助。
-
-0.19.5 新增 `puretokens-embedding`、`puretokens-rerank`，并同步经审查的 Grok 编辑限制和 Switch 客户端兼容范围。安装包含十个 Skill，实际安装版本以已发布的稳定清单为准。客户端／平台选择、校验及初始化仍由安装工程承担。
-
-0.18.7 增加 MiniMax Code Desktop 适配，限 macOS／Windows 本地默认连接。有桌面偏好配置的独立安装须使用已确认的目标目录或客户端运行目录环境。连接和会话要求见 `references/switch-skill-compatibility.md`。
+安装器解析已发布的稳定版本清单并校验摘要，按当前系统同步十个自包含 Skill 与单个零 C 依赖的原生执行器（`puretokens-api`）。执行器哈希未变化时，更新仅下载轻量 `skills.zip` 指令包；固定版本资产在网络超时或连接中断时支持经 GitHub SHA-256 严格校验的官方镜像单次兜底。客户端连接与会话要求见 `references/switch-skill-compatibility.md`。
 
 ## 让 Agent 安装
 
@@ -42,9 +38,9 @@ From the stable API below, select puretokens-skill-fetch.sh or puretokens-skill-
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
 ```
 
-首次下载使用 GitHub 官方匿名 Releases API，选择唯一同名已上传稳定资产，校验固定仓库资产 url、size 和 SHA-256 digest 后本地执行。详见[官方发布下载](skills/puretokens-update/references/release-download.md)，不需要 GitHub Token。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。不把远程响应管道进 shell，不回退 main、源码归档或镜像。新版 fetch 可复用本次 bootstrap 已验证的发布元数据；官方 API 备用下载校验成功后，本次其余固定版本资产沿用该路线。权限、TLS、超时、限流与校验失败仍停止。
+首次下载使用 GitHub 官方匿名 Releases API，选择唯一同名已上传稳定资产，校验固定仓库资产 url、size 和 SHA-256 digest 后本地执行。详见[官方发布下载](skills/puretokens-update/references/release-download.md)，不需要 GitHub Token。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。不把远程响应管道进 shell，不回退 `main`、源码归档或未校验镜像。fetch 仅从 GitHub 获取 `release-manifest.json` 作为唯一信任根，可复用本次 bootstrap 已验证的发布元数据，502／503／504 官方 API 备用下载通过后沿用该路线；对已固定版本的资产，仅在 `timeout`、`dns_failure` 或 `connection_failure` 时允许尝试一次清单声明的官方镜像 `https://console.puretokensx.com/releases/puretokens-skill`，且仍强制比对 GitHub SHA-256 摘要。权限、TLS、4xx／429 与校验失败一律停止。
 
-fetch 0.19.1 中，尚无已确认的宿主／目标时可省略这些参数。fetch 最多检查八层直接启动进程，仅看进程名和父 PID；明确的原生 `codex`、`opencode` 可选中对应宿主。Node、Electron／VS Code、无法区分的 Claude 等未知启动器会中止识别。`detect-host` 是离线只读诊断，不是生成预检。识别不明会在下载发布包或写入安装前返回 `current_host_unconfirmed`；只询问缺失客户端，再带 `--host`／`-Host` 执行一次。旧 fetch 版本也可能要求显式选择。沿用已确认宿主及自定义目标，Octop 必须指定工作区目标。识别成功不证明凭据、API 支持、当前聊天模型或附件交付。
+尚无已确认的宿主／目标时可省略这些参数。fetch 最多检查八层直接启动进程，仅看进程名和父 PID；明确的原生 `codex`、`opencode` 可选中对应宿主。Node、Electron／VS Code、无法区分的 Claude 等未知启动器会中止识别。`detect-host` 是离线只读诊断，不是生成预检。识别不明会在下载发布包或写入安装前返回 `current_host_unconfirmed`；只询问缺失客户端，再带 `--host`／`-Host` 执行一次。旧 fetch 版本也可能要求显式选择。沿用已确认宿主及自定义目标，Octop 必须指定工作区目标。识别成功不证明凭据、API 支持、当前聊天模型或附件交付。
 
 安装执行边界：将官方 fetch 下载为本地文件并执行一次，由脚本尽可能识别客户端，完成提交固定、下载、校验、同步和 init。不要在正常安装中额外审计整份脚本、逐项探测 PowerShell 能力、重复核对清单或再跑 doctor。必要的宿主审批照常遵守。遇到启动被拒绝、输出不可用、超时、下载或校验失败，报告已完成阶段与脱敏失败并停止；不得创建 probe、shim、Python 补丁、修改官方脚本、换启动路径或自动重试。只有用户另行要求开发排查时才进入调试流程。
 
@@ -86,12 +82,7 @@ Computer Use、浏览器自动化以及打开或点击 Pure Tokens Switch/Deskto
 实时对话暂未接入。超时不代表未扣费；附件交付失败可校验并重交原文件。
 音频的生产调用、计费和真实客户端播放分别记录在维护侧验收记录中。
 
-音乐同样使用此 Skill，支持 `stepaudio-3-music-preview`：描述纯音乐风格，
-或提供歌词生成歌曲。音乐异步提交一次并立即返回任务回执，再查询和下载原
-任务。描述最多1000字、歌词4000字，交付32 MiB内 MP3/WAV。明确的本地任务
-记录支持续接，不保存描述和歌词。网关从音频保存时起保留24小时；已下载的
-原文件可本地校验后重新交付。启用音乐请求前需部署配套 Web 音乐 API Key
-补丁，见 `references/audio-execution-contract.md`。
+音乐与异步配音任务（`stepaudio-3-music-preview` 走 `kind=music`，经审查的 Gemini TTS 与 Lyria 走 `kind=audio_task`）异步提交一次并立即返回任务回执，再查询和下载原任务；明确指定 `music_v2_5` 时走同步 `music_sync`。StepFun 音乐描述最多1000字、歌词4000字，异步音频交付32 MiB内 MP3/WAV。明确的本地任务记录支持续接且不保存描述和歌词；已下载的原文件可本地校验后重新交付。详见 `references/audio-execution-contract.md`。
 
 [音频场景指南](skills/puretokens-audio/references/prompt-guide.md) 区分朗读正文、
 声音描述、音乐风格与原样歌词。明确的组合需求可按
@@ -160,10 +151,10 @@ Jev、音频、向量和重排需要相应 API 权限，不需要将专用模型
 | Gemini CLI | `~/.gemini/skills` | 凭据格式通过夹具测试；客户端端到端待验收 |
 | Grok Build | `~/.grok/skills` | 凭据格式通过夹具测试；客户端端到端待验收 |
 | OpenCode | `~/.config/opencode/skills` | 凭据格式通过夹具测试；客户端端到端待验收 |
-| TRAE / TRAE SOLO（`trae`） | 国际版 `~/.trae/skills`；国内版 `~/.trae-cn/skills` | 0.19.6 包含 Switch 已保存连接的只读适配器；实机验收单独记录 |
+| TRAE / TRAE SOLO（`trae`） | 国际版 `~/.trae/skills`；国内版 `~/.trae-cn/skills` | Switch 已保存连接的只读适配器；实机验收单独记录 |
 | Claude Desktop | `~/.claude/skills`（与 Claude Code 共享） | 本地 Code 会话；Desktop 凭据夹具通过，端到端待验收 |
 | DSH Desktop | macOS：`~/Library/Application Support/dsh-desktop/harness/skills`；Windows：`%APPDATA%\dsh-desktop\harness\skills` | 凭据格式通过夹具测试；客户端端到端待验收 |
-| 官方 DeepSeek Harness | `~/.dsh/skills` 或绝对路径 `DSH_HOME/skills` | 0.18.7 默认本地 Desktop 连接 |
+| 官方 DeepSeek Harness | `~/.dsh/skills` 或绝对路径 `DSH_HOME/skills` | 默认本地 Desktop 连接；实机验收待记录 |
 | MiniMax Code Desktop | `~/.minimax/skills` 或明确的运行数据目录 | 本地默认会话；已有桌面偏好时须确认安装目标 |
 | ZCode | `~/.zcode/skills` | 本地连接适配；真实 API 和附件交付待验收 |
 | Kimi Code | `~/.kimi-code/skills` | 凭据夹具覆盖；真实 API 与附件交付待验收 |
@@ -171,19 +162,19 @@ Jev、音频、向量和重排需要相应 API 权限，不需要将专用模型
 | Pi | `~/.pi/agent/skills` | 内联认证优先级通过夹具测试；真实 API 与附件交付待验收 |
 | Hermes | `~/.hermes/skills`；Windows：`%LOCALAPPDATA%/hermes/skills` | 支持选中的内联自定义连接；不支持凭据池和动态认证 |
 | EvoX | `~/.evox/agent/skills` | 默认实例的新版配置／认证夹具覆盖；不读取旧存储 |
-| VS Code | `~/.copilot/skills` | 默认本地 profile；0.18.7 支持同 Key 的单连接多模型 |
+| VS Code | `~/.copilot/skills` | 默认本地 profile；支持同 Key 的单连接多模型 |
 | Octop | 明确指定当前工作区的 `.octop/skills` | 只读本地 SQLite 连接；不假设全局 Skill 安装目录 |
-| Oh My Pi / MiniMax Code CLI | `~/.omp/agent/skills` / `~/.minimax/skills` | 已有源码与夹具覆盖；与 Pi／MiniMax Desktop 的宿主绑定独立 |
-| Qwen Code | `~/.qwen/skills` | 新增源码／夹具支持；当前选择和配置覆盖守卫 |
-| CodeBuddy Code | `~/.codebuddy/skills` | 新增源码／夹具支持；不借 WorkBuddy 凭据 |
-| Copilot CLI | `~/.copilot/skills` | 新增源码／夹具支持；读取自己的 BYOK providers.json |
-| Factory Droid | `~/.factory/skills` | 新增源码／夹具支持；同服务多模型必须同 Key |
-| MiMo Coder | `~/.config/mimocode/skills` | 新增源码／夹具支持；保留无关偏好，拒绝连接覆盖 |
-| Paseo | `~/.agents/skills` | 条件源码支持：仅本地 Codex 引擎，保存连接与继承会话一致；其他引擎／远程不支持 |
+| Oh My Pi / MiniMax Code CLI | `~/.omp/agent/skills` / `~/.minimax/skills` | 默认连接夹具覆盖；与 Pi／MiniMax Desktop 的宿主绑定独立 |
+| Qwen Code | `~/.qwen/skills` | 已保存选择与配置覆盖守卫夹具覆盖 |
+| CodeBuddy Code | `~/.codebuddy/skills` | 同宿主凭据夹具覆盖；不借 WorkBuddy 凭据 |
+| Copilot CLI | `~/.copilot/skills` | 自有 BYOK `providers.json` 夹具覆盖 |
+| Factory Droid | `~/.factory/skills` | 夹具覆盖；同服务多模型必须同 Key |
+| MiMo Coder | `~/.config/mimocode/skills` | 夹具覆盖；保留无关偏好，拒绝连接覆盖 |
+| Paseo | `~/.agents/skills` | 条件支持：仅本地 Codex 引擎，保存连接与继承会话一致；其他引擎／远程不支持 |
 
 适配器的夹具覆盖不等于真实客户端媒体验收。Hermes、EvoX 支持文档声明的绝对数据目录覆盖；Octop 使用 `--host octop --target <绝对工作区>/.octop/skills`（PowerShell：`-HostId octop -Target <绝对工作区>/.octop/skills`），不枚举代理、不写全局 Skill 包数据库。Cursor 未注册为 Skill 宿主。
 
-Skills 当前源码注册 27 个宿主；新增客户端尚未随稳定版发布，实机验收另记。
+宿主注册表共定义 27 个受支持宿主，实机验收另行记录（支持通过 `npm run smoke:host` 对本机 CLI 执行可重复无头冒烟验证）。
 DeepSeek Bot、Rakazo、OpenMausBot 和 Antigravity CLI 仍无受支持的直接
 Skills 适配器。在 Switch 配置成功不代表可以直接执行 Skill。
 
@@ -194,14 +185,13 @@ Skills 适配器。在 Switch 配置成功不代表可以直接执行 Skill。
 Claude Desktop 请选择本地 Code 会话并使用宿主 ID `claude-desktop`；它读取 Desktop 当前第三方连接，不借用 Claude Code 的凭据。云端、SSH、WSL 或 Cowork 隔离环境不等于本机环境，无法访问本机连接或执行器时会停止。DSH 使用 `dsh-desktop`；项目或自定义 Skill 目录可能覆盖用户目录，应核对实际加载位置。安装示例及边界见 [桌面宿主说明](skills/puretokens-update/references/desktop-hosts.md)。
 
 [Switch × 专用任务矩阵](references/switch-skill-compatibility.md)分别记录 Skill
-执行、连接读取、模型权限、专用接口和真实交付。0.18.7 包含音频／Jev指令入口；
-0.19.5 新增向量／重排 Skill。配置成功、列出模型或 init 成功不等于专用调用通过。
+执行、连接读取、模型权限、专用接口和真实交付。配置成功、列出模型或 init 成功不等于专用调用通过。
 
 ## 图片、视频与异步任务
 
 普通生成使用默认模型或精确 ID 时只读选中 profile；需要选择模型或解析别名时才读小型索引。不加载全部模型，也不在每次提交前查实时目录。`puretokens-image` 默认使用 `gpt-image-2.6`；`puretokens-video` 默认使用 `MiniMax-H3`。新 H3 参考输入只支持公开 HTTPS URL，不支持本地 multipart 附件，不可静默换模型或上传托管。用户明确指定模型时优先使用指定值；已有任务保留原模型。只有用户明确查询当前模型、请求选中 profile 没有的参数/媒体操作，或需要诊断模型/参数/capability 拒绝时，才读取实时目录。
 
-正常等待窗口结束表示任务仍在生成，不算失败。当前已授权的前台交付最多再续一个窗口，随后暂停并询问用户；任务记录保存该预算。错误、对账及无法容纳的等待要求停止自动续等。视频、多图和跨会话任务默认使用明确的工作区任务记录；附件交付失败时重交已验证文件，不重新提交或下载。
+单个 90 秒前台等待窗口结束表示任务仍在生成，不算失败（收到 `SIGINT`／`SIGTERM` 时也会干净释放锁且不消耗额外窗口）。默认自动交付最多连续执行两个前台窗口后暂停询问用户；当用户明确要求等待至生成完成（`poll.wait_until_complete=true`）时，视频与异步音频可按模型声明的 `typical_duration_seconds` 放宽至有界 4–7 个窗口。回执同时输出可直接复用的 `next_command` 与 `after_handoff_command`；错误、对账及延迟重试会停止自动续等。视频、多图和跨会话任务默认使用明确的工作区任务记录；交付失败时重交已验证文件，不重新提交或下载。
 
 生图和生视频都是异步任务。每个新请求最多一次 POST；得到顶层任务 ID 后，只轮询和获取同一个任务。若 POST 可能已开始但未取得任务 ID，提交结果即为未知：不会重复提交，也不会声称未扣费。多图按 `0..n-1` 顺序交付；视频仅在任务终态成功后交付。
 
@@ -289,7 +279,7 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 
 ## 更新
 
-`puretokens-update` 的原生 fetch 读取最新正式发布清单，固定其中的版本、源码提交、目录选择器和平台包校验和。只下载当前系统／架构的平台包，不回退整库源码；0.19.5 包含十个通用 Skill、一个平台执行器及当前系统脚本。检查更新不写入或执行 init。同版安装／更新先核验所选发布的执行器与全部十一份受管清单，完整则直接返回，不下载包、不重写、不 init；缺失、改动或未完成事务则停止，保留文件。显式本地源码 sync 仅供维护开发使用。
+`puretokens-update` 的原生 fetch 读取最新正式发布清单，固定其中的版本、源码提交、目录选择器和归档校验和。首次安装或执行器变更时只下载当前系统／架构的平台包（含十个通用 Skill、一个平台执行器及当前系统脚本）；若本机已安装执行器的 SHA-256 与清单 `executorSha256` 一致，更新则优先下载轻量 `skills.zip`（`skillsBundle`），不回退整库源码。检查更新不写入或执行 init。同版安装／更新先核验所选发布的执行器与全部十一份受管清单，完整则直接返回，不下载包、不重写、不 init；缺失、改动或未完成事务则停止，保留文件。显式本地源码 sync 仅供维护开发使用。
 
 支持更多客户端不等于安装更多份：只写所选客户端受支持的 Skill 目录；本来使用同一目录的客户端，共用该目录的十个 Skill 和一个执行器。平台包保留小型宿主说明用于兼容，不安装其他客户端应用或按客户端复制执行器。需要宿主细节时只读短索引和 `references/hosts/<已绑定 host>.md`；交付只读通用规则及 `references/delivery/<已绑定 host>.md`。安装位置不决定凭据来源；不同目录不自动合并或迁移，本地定制阻止覆盖。
 
@@ -319,7 +309,7 @@ PNG/JPEG 下载和复用会验证像素数据，解码上限为 33,554,432 像�
 
 ## 执行回执与验收
 
-0.17 链路为：提交 → 立即返回任务 ID → 有界等待／查询 → 按索引下载 → 宿主交付附件。普通生成不增加余额、init 或目录预检。用有限的请求 JSON 文件输入，避免交互 stdin 一直等待；已下载不等于已交付。
+异步执行链路为：`submit` → 立即返回任务 ID → 有界 90 秒 `wait`／`status` → 单索引 `content` 下载 → 宿主交付 → `delivered --method <attached|rendered_inline|path_presented>`。普通生成不增加余额、init 或目录预检。用有限的请求 JSON 文件输入，避免交互 stdin 一直等待；根据宿主是原生附件上传、内联渲染还是仅展示已校验本地路径诚实记录交付层级（`path_presented` 不冒充原生附件交付）。
 
 余额与官方 CC Switch 使用同一个 API Key 查询接口：`GET https://console.puretokensx.com/api/product/console/api-keys/usage`，随后仅再读取一次公开 `/api/product/console/status` 获取 USD 换算比例，无需浏览器登录。不限额 Key 返回账户钱包余额，限额 Key 返回该 Key 的剩余额度；默认用一行金额说明查询范围，不含订阅套餐额度。不会把旧计费接口的占位值当余额。每次最多两次 GET、总计 30 秒，失败给出可操作的原因，不编造金额。
 

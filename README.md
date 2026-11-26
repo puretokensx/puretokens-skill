@@ -8,11 +8,7 @@
 
 Official Skills for checking a Pure Tokens connection, balance and model catalog, generating images, videos or audio, evaluating text with Jev, and producing text embeddings or relevance rankings.
 
-Version 0.19.0 restores stable downloads from `puretokensx/puretokens-skill` and adds local installation recovery, model alternatives, live group guidance and product help.
-
-Version 0.19.5 adds `puretokens-embedding` and `puretokens-rerank`, and synchronizes reviewed Grok editing restrictions and the Switch client compatibility inventory. Installation uses the version selected by the published stable manifest and includes ten Skills. Client/platform selection, verification and initialization remain installer responsibilities.
-
-Version 0.18.7 adds MiniMax Code Desktop for local macOS/Windows default connections. Standalone installation with Desktop preferences requires a confirmed target or the client runtime data-directory environment. See `references/switch-skill-compatibility.md` for the connection and session requirements.
+Installation resolves the published stable release manifest, verifies checksums, and installs ten self-contained Skills plus one zero-C-dependency native executor (`puretokens-api`) for the current platform. Updates reuse an unchanged executor via a compact `skills.zip` bundle, and pinned asset downloads support a GitHub-SHA-256-verified official mirror fallback on transient network failures. See `references/switch-skill-compatibility.md` for client connection and session requirements.
 
 ## Agent-assisted installation
 
@@ -44,9 +40,9 @@ From the stable API below, select puretokens-skill-fetch.sh or puretokens-skill-
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
 ```
 
-Bootstrap uses the anonymous official GitHub Releases API and the unique uploaded stable fetch asset, with exact repository URL, size and SHA-256 digest verification before execution. See [official release downloads](skills/puretokens-update/references/release-download.md). No GitHub Token is required. Installed copies in `.puretokens-executor` provide check-update and update. Never pipe remote content into a shell or use main, source archives or mirrors. New fetch can reuse this invocation's verified bootstrap metadata; after a successful official asset API fallback it keeps that route for the remaining pinned assets. Permission, TLS, timeout, rate-limit and checksum failures still stop.
+Bootstrap uses the anonymous official GitHub Releases API and the unique uploaded stable fetch asset, with exact repository URL, size and SHA-256 digest verification before execution. See [official release downloads](skills/puretokens-update/references/release-download.md). No GitHub Token is required. Installed copies in `.puretokens-executor` provide check-update and update. Never pipe remote content into a shell or fall back to `main`, source archives or unverified mirrors. Fetch resolves `release-manifest.json` exclusively from GitHub, reuses verified bootstrap metadata within the invocation, keeps a working GitHub asset API route after HTTP 502/503/504 recovery, and may try the manifest-declared official `https://console.puretokensx.com/releases/puretokens-skill` mirror once only on `timeout`, `dns_failure` or `connection_failure` for pinned release assets while still enforcing the exact GitHub SHA-256 checksum. Permission, TLS, 4xx/429 and checksum failures always stop.
 
-With fetch 0.19.1, omit host/target when neither is already confirmed. Fetch examines at most eight direct launcher processes, reading names and parent IDs only; a direct native `codex` or `opencode` can select its registered host. Unknown interpreters/editors stop detection, including Node, Electron/VS Code and ambiguous Claude launchers. `detect-host` is an offline, read-only diagnostic, not a generation preflight. Unconfirmed detection stops before release downloads or installation writes with `current_host_unconfirmed`; ask only for the missing client and run once with `--host` / `-Host`. Older fetch versions may also require that explicit selection. Preserve any confirmed host and custom target; Octop requires an explicit workspace target. Detection does not verify credentials, API support, a selected chat model or attachment delivery.
+When neither host nor target is already confirmed, omit them. Fetch examines at most eight direct launcher processes, reading names and parent IDs only; a direct native `codex` or `opencode` can select its registered host. Unknown interpreters/editors stop detection, including Node, Electron/VS Code and ambiguous Claude launchers. `detect-host` is an offline, read-only diagnostic, not a generation preflight. Unconfirmed detection stops before release downloads or installation writes with `current_host_unconfirmed`; ask only for the missing client and run once with `--host` / `-Host`. Older fetch versions may also require that explicit selection. Preserve any confirmed host and custom target; Octop requires an explicit workspace target. Detection does not verify credentials, API support, a selected chat model or attachment delivery.
 
 Installation boundary: save the official fetch script locally and run it once. Let it resolve the client where possible, pin the commit, download, verify, sync and initialize. Do not add full-script audits, PowerShell capability probes, duplicate inventory checks or doctor to ordinary installation. Respect required host approvals. On launch denial, unavailable output, timeout, download or verification failure, report the completed stage and sanitized failure, then stop. Do not create probes, shims or Python patches, modify official scripts, switch launch paths or retry automatically. Debugging requires a separate user request.
 
@@ -92,15 +88,7 @@ no charge; failed attachment handoff can reuse the locally verified original fil
 Production calls, billing and real-host playback are tracked separately in the
 maintenance acceptance record.
 
-Music uses `stepaudio-3-music-preview` through the same Skill: describe an
-instrumental piece or provide lyrics for a song. The executor submits once and
-immediately returns a task receipt, then queries and downloads that same task
-through separate commands. Descriptions are limited to 1000 characters, lyrics
-to 4000; output is MP3/WAV up to 32 MiB. Explicit local task records support
-continuation without storing descriptions or lyrics. Gateway files remain
-available for 24 hours after storage; downloaded originals can be reattached
-after local verification. Deploy the paired Web gateway music API-key patch
-before enabling music requests. See `references/audio-execution-contract.md`.
+Music and asynchronous audio tasks (`stepaudio-3-music-preview` via `kind=music`, plus reviewed Gemini TTS and Lyria models via `kind=audio_task`) submit once and immediately return a task receipt, then query and download that same task through separate commands; explicit `music_v2_5` uses synchronous `music_sync`. StepFun music descriptions are limited to 1000 characters and lyrics to 4000; asynchronous audio output is MP3/WAV up to 32 MiB. Explicit local task records support continuation without storing descriptions or lyrics, and downloaded originals can be reattached after local verification. See `references/audio-execution-contract.md`.
 
 Audio [scenario guidance](skills/puretokens-audio/references/prompt-guide.md)
 separates spoken text, sound descriptions, music style and exact lyrics.
@@ -182,10 +170,10 @@ The priority is carried by the installed Skill metadata and the host's current c
 | Gemini CLI | `~/.gemini/skills` | Credential fixtures tested; host end-to-end acceptance pending |
 | Grok Build | `~/.grok/skills` | Credential fixtures tested; host end-to-end acceptance pending |
 | OpenCode | `~/.config/opencode/skills` | Credential fixtures tested; host end-to-end acceptance pending |
-| TRAE / TRAE SOLO (`trae`) | International `~/.trae/skills`; domestic `~/.trae-cn/skills` | Read-only Switch saved-connection adapter included in 0.19.6; real-host acceptance is separate |
+| TRAE / TRAE SOLO (`trae`) | International `~/.trae/skills`; domestic `~/.trae-cn/skills` | Read-only Switch saved-connection adapter; real-host acceptance is separate |
 | Claude Desktop | `~/.claude/skills` (shared with Claude Code) | Local Code sessions; Desktop credential fixtures tested, end-to-end acceptance pending |
 | DSH Desktop | macOS: `~/Library/Application Support/dsh-desktop/harness/skills`; Windows: `%APPDATA%\dsh-desktop\harness\skills` | Credential fixtures tested; host end-to-end acceptance pending |
-| Official DeepSeek Harness | `~/.dsh/skills` or absolute `DSH_HOME/skills` | Default local Desktop connection in 0.18.7 |
+| Official DeepSeek Harness | `~/.dsh/skills` or absolute `DSH_HOME/skills` | Default local Desktop connection; real-host acceptance pending |
 | MiniMax Code Desktop | `~/.minimax/skills` or the explicit runtime data directory | Default local session; confirm the install target when Desktop preferences exist |
 | ZCode | `~/.zcode/skills` | Local connection adapter; real API and attachment delivery acceptance pending |
 | Kimi Code | `~/.kimi-code/skills` | Credential fixtures covered; real API and attachment delivery pending |
@@ -193,29 +181,27 @@ The priority is carried by the installed Skill metadata and the host's current c
 | Pi | `~/.pi/agent/skills` | Inline authentication precedence covered by fixtures; real API and attachment delivery pending |
 | Hermes | `~/.hermes/skills`; Windows: `%LOCALAPPDATA%/hermes/skills` | Selected inline custom provider; pooled/dynamic authentication unsupported |
 | EvoX | `~/.evox/agent/skills` | Canonical default-instance settings/auth fixtures; legacy stores unsupported |
-| VS Code | `~/.copilot/skills` | Default local profile; one supported multi-model connection sharing one Key in 0.18.7 |
+| VS Code | `~/.copilot/skills` | Default local profile; one supported multi-model connection sharing one Key |
 | Octop | Explicit current workspace `.octop/skills` target | Read-only local SQLite connection; no assumed global Skill installation |
-| Oh My Pi / MiniMax Code CLI | `~/.omp/agent/skills` / `~/.minimax/skills` | Existing source/fixture coverage; separate host binding from Pi/Desktop |
-| Qwen Code | `~/.qwen/skills` | New source/fixture coverage; saved selection and overlay guards |
-| CodeBuddy Code | `~/.codebuddy/skills` | New source/fixture coverage; never borrow WorkBuddy credentials |
-| Copilot CLI | `~/.copilot/skills` | New source/fixture coverage for its own BYOK providers.json |
-| Factory Droid | `~/.factory/skills` | New source/fixture coverage; same-service models require one Key |
-| MiMo Coder | `~/.config/mimocode/skills` | New source/fixture coverage; harmless preferences preserved, connection overrides rejected |
-| Paseo | `~/.agents/skills` | Conditional local Codex-backed source support; matching saved and inherited connection required; other engines/remote unsupported |
+| Oh My Pi / MiniMax Code CLI | `~/.omp/agent/skills` / `~/.minimax/skills` | Saved-default fixture coverage; separate host binding from Pi/Desktop |
+| Qwen Code | `~/.qwen/skills` | Saved selection and overlay guards covered by fixtures |
+| CodeBuddy Code | `~/.codebuddy/skills` | Same-host fixture coverage; never borrow WorkBuddy credentials |
+| Copilot CLI | `~/.copilot/skills` | Fixture coverage for its own BYOK `providers.json` |
+| Factory Droid | `~/.factory/skills` | Fixture coverage; same-service models require one Key |
+| MiMo Coder | `~/.config/mimocode/skills` | Fixture coverage; harmless preferences preserved, connection overrides rejected |
+| Paseo | `~/.agents/skills` | Conditional local Codex-backed support; matching saved and inherited connection required; other engines/remote unsupported |
 
 Connection adapters have fixture coverage; real-host acceptance is recorded separately.
 The [Switch × dedicated-task matrix](references/switch-skill-compatibility.md)
 separates Skill execution, connection resolution, model permissions, API routing
-and actual delivery. Audio/Jev command entries are included in 0.18.7;
-embedding/rerank have dedicated Skill entries starting with 0.19.5.
+and actual delivery.
 Configuring a client or listing a model does not verify a task.
 Hermes and EvoX honor their documented absolute data-root overrides. Octop
 requires `--host octop --target <absolute-workspace>/.octop/skills` (PowerShell:
 `-HostId octop -Target <absolute-workspace>/.octop/skills`); do not enumerate
 agents or write the global skill-package database. Cursor is not registered.
 
-The current source registers 27 hosts. New clients are not yet in a stable
-release, and real-host acceptance is separate. DeepSeek Bot, Rakazo,
+The registry defines 27 supported hosts, with real-host acceptance tracked separately (including repeatable headless CLI verification via `npm run smoke:host`). DeepSeek Bot, Rakazo,
 OpenMausBot and Antigravity CLI remain unsupported direct Skill hosts.
 Configuring these clients in Switch does not enable direct Skill execution.
 
@@ -229,7 +215,7 @@ For Claude Desktop, use a local Code session and host ID `claude-desktop`; its a
 
 Normal generation reads only the selected profile for a default or exact model ID; the small index is needed only for model selection or alias resolution. It does not load every model or fetch the catalog before every task. `puretokens-image` defaults to `gpt-image-2.6`; `puretokens-video` defaults to `MiniMax-H3`. The new H3 profile uses public HTTPS reference URLs, not local multipart attachments; never silently switch models or rehost an attachment. An explicit user model choice takes precedence; an existing task retains its original model. The live catalog is read only when a user explicitly asks for current models, requests an option or media operation absent from the selected profile, or needs a post-rejection diagnosis.
 
-A normal wait window ending means the task is still processing, not failed. The active authorized delivery can continue for one more bounded foreground window, then pauses for user input. Task records preserve this budget; errors, reconciliation and deferred retries stop automatic continuation. Videos, multiple outputs and cross-session work use explicit workspace task records by default. A failed attachment handoff reuses the verified existing file rather than submitting or downloading again.
+A normal 90-second foreground wait window ending means the task is still processing, not failed (and `SIGINT`/`SIGTERM` exits cleanly without consuming another window or leaving stale locks). Default automatic delivery runs at most two foreground windows before pausing for user input; when the user explicitly asks to wait until completion (`poll.wait_until_complete=true`), video and asynchronous audio tasks allow a bounded 4–7 window budget based on the selected model's `typical_duration_seconds`. Receipts emit exact `next_command` and `after_handoff_command` hints; task records preserve the wait budget and stop automatic continuation on errors, reconciliation or deferred retries. Videos, multiple outputs and cross-session work use explicit workspace task records by default, and a failed handoff reuses the verified existing file rather than submitting or downloading again.
 
 Image and video tasks are asynchronous. Each submission creates at most one POST. Once a returned top-level task ID is known, the Skill polls and retrieves only that task. If a POST may have started but the task ID is missing, acceptance is unknown: it never submits a duplicate task or claims that no charge occurred. Image content is delivered sequentially from zero-based indexes `0..n-1`; video content is delivered only after terminal success.
 
@@ -323,7 +309,7 @@ the newly confirmed status.
 
 ## Updating
 
-`puretokens-update` resolves the latest published stable manifest and pins its version, source commit, selector and platform archive checksums. It downloads only the current OS/architecture archive; version 0.19.5 contains ten shared Skills, one executor and only the current system's scripts. Missing assets never fall back to main or a source archive. Check-update does not write files or run init. Same-version install/update verifies the selected release's executor checksum and all eleven managed inventories, then returns without archive download, writes or init. Missing/modified files or unresolved transactions stop without automatic repair. Explicit local source sync remains available for maintainers.
+`puretokens-update` resolves the latest published stable manifest and pins its version, source commit, selector and archive checksums. Fresh installations or executor updates download only the current OS/architecture archive (ten shared Skills, one executor and only the current system's scripts); when an installed executor already matches `executorSha256`, updates download the compact `skills.zip` (`skillsBundle`) instead. Missing assets never fall back to `main` or a source archive. Check-update does not write files or run init. Same-version install/update verifies the selected release's executor checksum and all eleven managed inventories, then returns without archive download, writes or init. Missing/modified files or unresolved transactions stop without automatic repair. Explicit local source sync remains available for maintainers.
 
 Client count does not multiply installations. Only the selected client's supported Skill root is written; clients that already use that same root share its ten Skills and one executor. The platform package retains small host references for compatibility, not other clients' applications or separate per-client executors. On-demand guidance reads a short index and only `references/hosts/<bound-host>.md`; media delivery reads shared rules plus `references/delivery/<bound-host>.md`. Installation paths never select credentials. Separate roots are not automatically merged or migrated, and local customizations stop overwrites.
 
@@ -372,7 +358,7 @@ limits. Changed declarations require a compatible stable update.
 
 ## Executor receipts and acceptance
 
-The 0.17 command flow is submit → immediate task ID → bounded wait/status → one-index content download → host attachment delivery. No per-generation balance, init, or catalog preflight is added. A downloaded file is not yet a delivered attachment. Request JSON files replace interactive stdin; see each media Skill’s executor-usage reference.
+The asynchronous command flow is `submit` → immediate task ID → bounded 90-second `wait`/`status` → one-index `content` download → host delivery → `delivered --method <attached|rendered_inline|path_presented>`. No per-generation balance, init, or catalog preflight is added. A downloaded file is recorded honestly according to whether the host natively attached it, rendered it inline, or presented its verified local path (`path_presented` never claims native attachment delivery). Request JSON files replace interactive stdin; see each media Skill’s executor-usage reference.
 
 Balance uses the same API-key route as the official CC Switch integration: `GET https://console.puretokensx.com/api/product/console/api-keys/usage`, followed by one public `/api/product/console/status` read for the USD conversion ratio. No browser login is required. An unlimited Key returns account wallet balance; a limited Key returns its own remaining allowance. The default reply is one concise amount with its scope, without subscription quotas. Legacy billing placeholders are never used as money. Queries stop after at most two GETs within 30 seconds; failures show an actionable reason without inventing an amount.
 

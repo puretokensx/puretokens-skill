@@ -53,7 +53,7 @@ A normal video task has one artifact, index 0. Only reviewed Super Vega Pro exac
 | Accepted and pending | Return the receipt, then use `wait` (`resume` with a record); preserve the returned wait timestamp. |
 | Completed | Use `content` for the confirmed index and an existing absolute output directory. |
 | Downloaded | Hand the file to the user; with a record, acknowledge using `delivered` only after actual handoff. |
-| Normal window ended | `ok=true`, still processing. Preserve `wait_windows_completed`; `next_step=wait` permits one more foreground window while delivery is authorized. At two windows, pause and ask. |
+| Normal window ended | `ok=true`, still processing. Each window is at most 90 seconds so it fits common 120-second host command limits. Preserve `wait_windows_completed`; `next_step=wait` permits another foreground window while delivery is authorized. At two windows, pause and ask. |
 | Deferred retry or actual status failure | Preserve the ID and retry timestamp; offer explicit later continuation. Do not POST again. |
 | Reconciliation required | Stop automatic waiting; an explicit recorded `resume` reads status once. |
 | Output conflict or missing proof | Preserve files and fetch the same index into another output directory. |

@@ -27,6 +27,9 @@ export async function validatePlatformReleases(root, {directory = path.join(root
     throw new Error("A stable release requires the current version and all six platform archives.");
   }
   if (release.sourceCommit !== null && !/^[0-9a-f]{40}$/.test(release.sourceCommit ?? "")) throw new Error("Invalid release source commit.");
+  if (release.mirrorOrigin !== undefined && release.mirrorOrigin !== "https://console.puretokensx.com/releases/puretokens-skill") {
+    throw new Error("Unsupported release mirror origin.");
+  }
   if (publishable) {
     if (!release.sourceCommit) throw new Error("Draft candidates cannot be published without committed source proof.");
     const head = execFileSync("git", ["rev-parse", "HEAD"], {cwd:root, encoding:"utf8"}).trim();
@@ -58,6 +61,38 @@ export async function validatePlatformReleases(root, {directory = path.join(root
   if (skills.some(file=>/(^|\/)(?:__pycache__|\.DS_Store|\.pytest_cache)|\.(?:pyc|log)$/.test(file))) throw new Error("Release Skills contain cache or noise files.");
   const temporary = await mkdtemp(path.join(os.tmpdir(), "pt-release-validation-"));
   try {
+    const skillsEntry = release.skillsBundle;
+    const expectedSkillsZip = `puretokens-skill-${release.version}-skills.zip`;
+    if (!skillsEntry || skillsEntry.filename !== expectedSkillsZip || !/^[0-9a-f]{64}$/.test(skillsEntry.sha256 ?? "")) {
+      throw new Error("Release skills bundle metadata is missing or invalid.");
+    }
+    {
+      const archive = path.join(directory, skillsEntry.filename);
+      const bytes = await readFile(archive);
+      if (skillsEntry.bytes !== bytes.length || skillsEntry.sha256 !== sha256(bytes)) {
+        throw new Error("Release skills bundle checksum or length mismatch.");
+      }
+      const entries = execFileSync("unzip", ["-Z1", archive], { encoding: "utf8" }).trim().split("\n");
+      if (entries.some(file => !file.startsWith("puretokens-skill/") || /\\|(^|\/)\.\.?($|\/)/.test(file)) ||
+          /^l\S+\s/m.test(execFileSync("unzip", ["-Z", "-l", archive], { encoding: "utf8" }))) {
+        throw new Error("Release skills bundle has unsafe paths or links.");
+      }
+      const extraction = path.join(temporary, "skills-only");
+      await mkdir(extraction);
+      execFileSync("unzip", ["-q", archive, "-d", extraction]);
+      const bundle = path.join(extraction, "puretokens-skill");
+      const expected = [...skills, "LICENSE", "README.md", "package.json",
+        "runtime/puretokens-skill-install.sh", "runtime/puretokens-skill-install.ps1",
+        "runtime/puretokens-skill-fetch.sh", "runtime/puretokens-skill-fetch.ps1"].sort();
+      if (JSON.stringify(await filesUnder(bundle, "")) !== JSON.stringify(expected)) {
+        throw new Error("Release skills bundle contains missing or extra files.");
+      }
+      for (const file of expected) {
+        if (!(await readFile(path.join(bundle, file))).equals(await readFile(path.join(root, file)))) {
+          throw new Error(`Release skills bundle member differs from source: ${file}`);
+        }
+      }
+    }
     for (const platform of platforms) {
       const entry = release.files[platform];
       const filename = `puretokens-skill-${release.version}-${platform}.zip`;

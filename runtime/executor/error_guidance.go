@@ -31,7 +31,7 @@ func guideReceipt(result receipt) receipt {
 		result.NextStep = "await_user"
 	case terminalSuccess(result.Status):
 		result.NextStep = "content"
-	case result.WaitOutcome == "retry_deferred" || result.WaitWindowsCompleted >= 2:
+	case result.WaitOutcome == "retry_deferred" || result.WaitWindowsCompleted >= effectiveAutoWaitWindows(result.Kind, result.Model, result.WaitUntilComplete, ""):
 		result.NextStep = "await_user"
 	default:
 		result.NextStep = "wait"

@@ -2,18 +2,14 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"crypto/sha256"
-	"database/sql"
 	"encoding/hex"
 	"encoding/json"
-	"net/url"
 	"os"
 	"path/filepath"
 	"reflect"
 	"runtime"
 	"strings"
-	"time"
 )
 
 // Resolve only the saved Switch-managed connection. A receipt supplies exact
@@ -73,50 +69,45 @@ func credentialFromTraeDatabase(path string) (string, error) {
 	if err != nil {
 		return "", clientFormatFailure()
 	}
-	uri := url.URL{Scheme: "file", Path: filepath.ToSlash(path)}
-	if !strings.HasPrefix(uri.Path, "/") {
-		uri.Path = "/" + uri.Path
-	}
-	uri.RawQuery = url.Values{"mode": {"ro"}, "_pragma": {"query_only(1)", "trusted_schema(0)", "busy_timeout(250)"}}.Encode()
-	db, err := sql.Open("sqlite", uri.String())
+	snap, err := openSQLiteSnapshot(path)
 	if err != nil {
 		return "", clientFormatFailure()
 	}
-	defer db.Close()
-	db.SetMaxOpenConns(1)
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-	defer cancel()
-	tx, err := db.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
-	if err != nil {
-		return "", clientFormatFailure()
-	}
-	defer tx.Rollback()
-	var kind, definition string
-	if tx.QueryRowContext(ctx, "SELECT type, CASE WHEN length(CAST(sql AS BLOB)) <= 16384 THEN sql END FROM sqlite_schema WHERE name = 'ItemTable'").Scan(&kind, &definition) != nil ||
-		kind != "table" || !strings.HasPrefix(strings.ToUpper(definition), "CREATE TABLE") {
+	defer snap.close()
+	if _, ok := snap.table("ItemTable"); !ok {
 		return "", clientFormatFailure()
 	}
 	read := func(key string) (map[string]any, error) {
-		rows, err := tx.QueryContext(ctx, "SELECT CASE WHEN length(CAST(value AS BLOB)) <= ? THEN CAST(value AS BLOB) END FROM ItemTable WHERE key = ? LIMIT 2", maxConfigBytes, key)
-		if err != nil {
+		var matched []byte
+		matches := 0
+		var formatErr bool
+		scanErr := snap.scanTable("ItemTable", 0, func(row map[string]sqliteValue) (bool, error) {
+			rowKey, ok := row["key"].text()
+			if !ok || rowKey != key {
+				return true, nil
+			}
+			matches++
+			if matches > 1 {
+				formatErr = true
+				return false, nil
+			}
+			data, ok := row["value"].blobOrTextBytes()
+			if !ok || len(data) == 0 || len(data) > maxConfigBytes {
+				formatErr = true
+				return false, nil
+			}
+			matched = data
+			return true, nil
+		})
+		if scanErr != nil || formatErr {
+			clear(matched)
 			return nil, clientFormatFailure()
 		}
-		defer rows.Close()
-		if !rows.Next() {
-			if rows.Err() != nil {
-				return nil, clientFormatFailure()
-			}
+		if matches == 0 {
 			return nil, nil
 		}
-		var data []byte
-		if rows.Scan(&data) != nil || len(data) == 0 {
-			return nil, clientFormatFailure()
-		}
-		defer clear(data)
-		if rows.Next() || rows.Err() != nil {
-			return nil, clientFormatFailure()
-		}
-		value, err := parseClientJSON(data, false)
+		defer clear(matched)
+		value, err := parseClientJSON(matched, false)
 		if err != nil || jsonObject(value) == nil {
 			return nil, clientFormatFailure()
 		}

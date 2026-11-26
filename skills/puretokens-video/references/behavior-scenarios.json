@@ -260,8 +260,8 @@
     },
     {
       "id": "video-task-polling-deadline",
-      "when": "300 seconds have elapsed since the current bounded wait window began and the task is still in a supported pending state",
-      "then": "Return ok=true with supported pending status, wait_outcome and preserved wait_windows_completed. Only next_step=wait permits one more bounded foreground window while the authorized delivery remains active. At two completed windows or retry_deferred stop and offer explicit continuation. Never POST again."
+      "when": "90 seconds have elapsed since the current bounded wait window began and the task is still in a supported pending state",
+      "then": "Return ok=true with supported pending status, wait_outcome and preserved wait_windows_completed. Only next_step=wait permits another bounded foreground window while the authorized delivery remains active. At two completed windows or retry_deferred stop and offer explicit continuation. Never POST again."
     },
     {
       "id": "video-task-explicit-continuation",

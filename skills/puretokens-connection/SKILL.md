@@ -1,13 +1,20 @@
 ---
 name: puretokens-connection
-description: 用户明确要求核验固定 Pure Tokens API 返回的公开身份标识时使用；Pure Tokens 是什么、怎么开始、用法、检查当前连接和验证认证使用 puretokens-update。
+description: 用户明确要求核验固定 Pure Tokens API 返回的公开身份标识时使用；Pure Tokens 是什么、怎么开始、用法、检查当前连接和验证认证使用 puretokens-update。Verify the fixed Pure Tokens API public identity; use puretokens-update for setup, auth check, or general help.
 ---
 
 # Pure Tokens Connection
 
+宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 puretokens-connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
+
+## 标准主流程
+
+1. **确认意图**：介绍／入门／检查当前连接能否认证 → 交由 `puretokens-update`；仅明确核验固定 API 公开身份标识时执行本 Skill。
+2. **单次身份检查**：绑定当前 `--host <id>`，解析同级 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`），运行 `connection --host <host>`（单次 `GET https://api.puretokensx.com/v1`，无重试）。
+3. **如实报告**：仅 `status="ok"`、`name="Pure Tokens API"`、`base_url="/v1"` 同时成立时确认公开身份，并说明未验证凭据、余额或模型权限。
+
 “Pure Tokens 是什么／有什么用／怎么开始”是本地产品介绍，由 puretokens-update 的本地使用指南回答；不执行本页的身份请求，不要求宿主或连接信息。仅当用户明确要求核验固定 API 的公开标识时继续以下流程。
 
-宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 puretokens-connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
 
 通过安装的单次 Go 执行器查询固定 API 公开身份。从当前 SKILL.md 的绝对目录解析同级 `../.puretokens-executor/puretokens-api`；Windows 使用 `puretokens-api.exe`，不要依赖工作目录或 PATH。调用 `<绝对执行器路径> connection --host <当前宿主 ID>`。仅执行器私密读取文档列出的当前宿主明确连接记录；凭据格式夹具通过不代表项目／会话覆盖或真实宿主端到端验收。Skill 不读取配置、不传 Key／Base URL，不自行 HTTP，也不使用其他传输。
 

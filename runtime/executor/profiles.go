@@ -17,9 +17,10 @@ import (
 )
 
 type modelProfile struct {
-	ID         string          `json:"id"`
-	Capability string          `json:"capability"`
-	Parameters parameterSchema `json:"parameterSchema"`
+	ID                     string          `json:"id"`
+	Capability             string          `json:"capability"`
+	TypicalDurationSeconds int             `json:"typicalDurationSeconds,omitempty"`
+	Parameters             parameterSchema `json:"parameterSchema"`
 }
 type parameterSchema struct {
 	Properties  map[string]map[string]any `json:"properties"`
@@ -47,12 +48,17 @@ func loadProfile(request taskRequest, svc service) (modelProfile, error) {
 	if !validModelID(request.Model) {
 		return profile, errors.New("Choose an exact model ID from the model index.")
 	}
-	if reviewed, exists := reviewedVideoProfile(request.Model); exists && request.Kind == "video" {
-		return reviewed, nil
-	}
 	if svc.profilesRoot != "" {
 		file := filepath.Join(svc.profilesRoot, "puretokens-"+request.Kind, "references", "profiles", request.Model+".json")
 		if body, err := readBoundedFile(file, maxResponseBytes); err == nil && json.Unmarshal(body, &profile) == nil && profile.ID == request.Model && profile.Capability == request.Kind {
+			if request.Kind == "video" {
+				rawSchema := map[string]any{}
+				if rawBytes, err := json.Marshal(profile.Parameters); err == nil && json.Unmarshal(rawBytes, &rawSchema) == nil {
+					if projected, err := json.Marshal(reviewedMediaSchema(profile.ID, rawSchema)); err == nil {
+						_ = json.Unmarshal(projected, &profile.Parameters)
+					}
+				}
+			}
 			gap, err := profileRequestGap(request, profile)
 			if err != nil {
 				return profile, err
@@ -60,8 +66,14 @@ func loadProfile(request taskRequest, svc service) (modelProfile, error) {
 			if !gap {
 				return profile, nil
 			}
+			if reviewed, exists := reviewedVideoProfile(request.Model); exists && request.Kind == "video" {
+				return reviewed, nil
+			}
 			return loadLiveProfile(request, svc)
 		}
+	}
+	if reviewed, exists := reviewedVideoProfile(request.Model); exists && request.Kind == "video" {
+		return reviewed, nil
 	}
 	// Unknown exact IDs can still submit core text requests without a preflight.
 	if request.Operation == "generate" && len(request.Parameters) == 0 && len(request.Attachments) == 0 && request.MediaOperation == "" && request.RequestedCount <= 1 {

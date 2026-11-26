@@ -5,8 +5,8 @@ import path from "node:path";
 const fields = ["id", "skill", "label", "command", "kind", "operations", "lifecycle", "delivery", "recovery"];
 const ids = ["image", "video", "speech", "transcribe", "sound", "music_sync", "voice_change", "music", "audio_task", "evaluate", "embedding", "rerank"];
 const recoveries = {
-  "task-record": "原任务 `resume`；仅实际附件交付后 `delivered`",
-  "local-artifact": "仅已有文件 `audio-verify` 后重新附加；无任务查询",
+  "task-record": "原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`）",
+  "local-artifact": "仅已有文件 `audio-verify` 后重新交接；无任务查询",
   "none": "无任务查询或结果找回；不自动重发"
 };
 
@@ -88,7 +88,7 @@ export function renderOperationGuidance(rows) {
     const mode = row.lifecycle === "async" ? "异步；先回执，再独立等待／下载" : "同步；一次请求最多90秒";
     lines.push(`| ${row.label} | \`${row.command}\`；\`${request}\` | ${mode} | ${recoveries[row.recovery]} |`);
   }
-  lines.push("", "文件路径／下载回执不等于交付；附件须实际附加，文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。");
+  lines.push("", "下载回执本身不等于交接；按当前宿主能力优先原生附件（`attached`）或对话内渲染（`rendered_inline`），无媒体输出工具的终端会话给出已校验绝对路径（`path_presented`）且不冒充附件；文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。");
   if (rows.some(row => row.delivery === "file")) {
     lines.push("向量／重排按明确请求保存新的 JSONL／JSON 文件；仅验证成功后报告产物。向量不铺进聊天，重排摘要与文件排序一致；accepted 但 output_verified=false 仍停止，不自动重发。");
   }
