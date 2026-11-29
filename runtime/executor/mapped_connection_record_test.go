@@ -55,7 +55,11 @@ func TestMappedTaskLocalHandoffSurvivesConnectionChange(t *testing.T) {
 	}
 	for _, command := range []string{"resume", "redeliver", "delivered"} {
 		var out bytes.Buffer
-		if err := run([]string{command, "--host", "fixture-unsupported", "--record", path}, strings.NewReader(""), &out); err != nil {
+		args := []string{command, "--host", "fixture-unsupported", "--record", path}
+		if command == "delivered" {
+			args = append(args, "--method", "attached")
+		}
+		if err := run(args, strings.NewReader(""), &out); err != nil {
 			t.Fatalf("%s tried to resolve a credential for local handoff", command)
 		}
 		got := decodeReceipt(t, &out)

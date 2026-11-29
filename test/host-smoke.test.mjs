@@ -3,11 +3,12 @@ import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { HEADLESS_HOST_DRIVERS, buildSmokePlan, renderSanitizedEvidenceMarkdown, runHostSmoke, sanitizeObservedVersion } from "../scripts/run-host-smoke.mjs";
+import { FLAGSHIP_HOSTS, HEADLESS_HOST_DRIVERS, buildSmokePlan, renderSanitizedEvidenceMarkdown, runHostSmoke, sanitizeObservedVersion } from "../scripts/run-host-smoke.mjs";
 import { repositoryRoot } from "../scripts/skill-registry.mjs";
 import { validateHostAcceptance } from "../scripts/validate-host-acceptance.mjs";
 
 test("headless smoke drivers cover flagship CLI hosts and gate billable runs", () => {
+  assert.deepEqual(FLAGSHIP_HOSTS, ["codex", "claude-desktop", "deepseek-harness", "zcode", "opencode"]);
   assert.deepEqual(Object.keys(HEADLESS_HOST_DRIVERS).sort(), ["claude-code", "codex", "gemini-cli", "opencode"]);
   assert.throws(() => buildSmokePlan({ host: "codex", allowPaidMedia: true, confirmBillable: false }), /confirm-billable/);
   const safePlan = buildSmokePlan({ host: "claude-code" });

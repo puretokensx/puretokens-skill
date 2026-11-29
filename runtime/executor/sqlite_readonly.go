@@ -16,11 +16,11 @@ import (
 
 const (
 	sqliteMagicHeader    = "SQLite format 3\x00"
-	sqliteMaxFileBytes   = 64 << 20
-	sqliteMaxWALBytes    = 32 << 20
+	sqliteMaxWALBytes    = 64 << 20
 	sqliteMaxCellPayload = maxConfigBytes + (64 << 10)
 	sqliteMaxTreeDepth   = 16
-	sqliteMaxTableRows   = 16384
+	sqliteMaxTableRows   = 200000
+	sqliteMaxCachedPages = 512
 )
 
 var errSQLiteFormat = errors.New("unsupported or corrupt sqlite database")
@@ -80,70 +80,117 @@ type sqliteTableSchema struct {
 }
 
 type sqliteSnapshot struct {
+	dbPath     string
+	dbFile     *os.File
+	dbFileSize int64
+	dbModTime  int64
+	walPath    string
+	walExists  bool
+	walSize    int64
+	walModTime int64
+	walSalt    []byte
 	pageSize   int
 	usableSize int
 	pageCount  uint32
-	dbBytes    []byte
+	pageCache  map[uint32][]byte
 	walPages   map[uint32][]byte
 	tables     map[string]sqliteTableSchema
 }
 
+func checkNoActiveRollbackJournal(dbPath string) error {
+	info, err := os.Lstat(dbPath + "-journal")
+	if os.IsNotExist(err) {
+		return nil
+	}
+	if err != nil || !info.Mode().IsRegular() || info.Size() > 0 {
+		return errSQLiteFormat
+	}
+	return nil
+}
+
+func validateSQLiteHeaderUTF8(hdr []byte) error {
+	if len(hdr) < 100 || string(hdr[:16]) != sqliteMagicHeader {
+		return errSQLiteFormat
+	}
+	// Bytes 56..60: database text encoding (1 = UTF-8; 0 = unset/UTF-8; 2/3 = UTF-16).
+	enc := binary.BigEndian.Uint32(hdr[56:60])
+	if enc != 0 && enc != 1 {
+		return errSQLiteFormat
+	}
+	return nil
+}
+
 func openSQLiteSnapshot(path string) (*sqliteSnapshot, error) {
-	dbBytes, err := readBoundedRegularFile(path, sqliteMaxFileBytes)
-	if err != nil || len(dbBytes) < 100 || string(dbBytes[:16]) != sqliteMagicHeader {
+	if err := checkNoActiveRollbackJournal(path); err != nil {
+		return nil, err
+	}
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Size() < 100 {
 		return nil, errSQLiteFormat
 	}
-	rawPageSize := int(binary.BigEndian.Uint16(dbBytes[16:18]))
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, errSQLiteFormat
+	}
+	var hdr [100]byte
+	if _, err := f.ReadAt(hdr[:], 0); err != nil {
+		f.Close()
+		return nil, errSQLiteFormat
+	}
+	if err := validateSQLiteHeaderUTF8(hdr[:]); err != nil {
+		f.Close()
+		return nil, errSQLiteFormat
+	}
+	rawPageSize := int(binary.BigEndian.Uint16(hdr[16:18]))
 	if rawPageSize == 1 {
 		rawPageSize = 65536
 	}
 	if rawPageSize < 512 || rawPageSize > 65536 || (rawPageSize&(rawPageSize-1)) != 0 {
+		f.Close()
 		return nil, errSQLiteFormat
 	}
-	reserved := int(dbBytes[20])
+	reserved := int(hdr[20])
 	usable := rawPageSize - reserved
-	if usable < 480 || len(dbBytes)%rawPageSize != 0 {
+	if usable < 480 || info.Size()%int64(rawPageSize) != 0 {
+		f.Close()
 		return nil, errSQLiteFormat
 	}
-	filePages := uint32(len(dbBytes) / rawPageSize)
-	headerPages := binary.BigEndian.Uint32(dbBytes[28:32])
+	filePages := uint32(info.Size() / int64(rawPageSize))
+	headerPages := binary.BigEndian.Uint32(hdr[28:32])
 	pageCount := filePages
 	if headerPages > 0 && headerPages <= filePages {
 		pageCount = headerPages
 	}
 	snap := &sqliteSnapshot{
+		dbPath:     path,
+		dbFile:     f,
+		dbFileSize: info.Size(),
+		dbModTime:  info.ModTime().UnixNano(),
+		walPath:    path + "-wal",
 		pageSize:   rawPageSize,
 		usableSize: usable,
 		pageCount:  pageCount,
-		dbBytes:    dbBytes,
+		pageCache:  make(map[uint32][]byte),
 		tables:     make(map[string]sqliteTableSchema),
 	}
-	if err := snap.applyCommittedWAL(path + "-wal"); err != nil {
+	if err := snap.applyCommittedWAL(snap.walPath); err != nil {
+		snap.close()
 		return nil, err
 	}
 	if snap.pageCount == 0 {
+		snap.close()
 		return nil, errSQLiteFormat
 	}
 	page1, err := snap.page(1)
-	if err != nil || len(page1) < 100 || string(page1[:16]) != sqliteMagicHeader {
+	if err != nil || validateSQLiteHeaderUTF8(page1) != nil {
+		snap.close()
 		return nil, errSQLiteFormat
 	}
 	if err := snap.loadSchema(); err != nil {
+		snap.close()
 		return nil, err
 	}
 	return snap, nil
-}
-
-func readBoundedRegularFile(path string, limit int64) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Size() > limit {
-		return nil, errSQLiteFormat
-	}
-	data, err := os.ReadFile(path)
-	if err != nil || int64(len(data)) > limit {
-		return nil, errSQLiteFormat
-	}
-	return data, nil
 }
 
 func sqliteWALChecksum(data []byte, s0, s1 uint32, bigEndian bool) (uint32, uint32) {
@@ -171,8 +218,14 @@ func (s *sqliteSnapshot) applyCommittedWAL(walPath string) error {
 		return errSQLiteFormat
 	}
 	if info.Size() < 32 {
+		s.walExists = true
+		s.walSize = info.Size()
+		s.walModTime = info.ModTime().UnixNano()
 		return nil
 	}
+	s.walExists = true
+	s.walSize = info.Size()
+	s.walModTime = info.ModTime().UnixNano()
 	wal, err := os.ReadFile(walPath)
 	if err != nil || int64(len(wal)) > sqliteMaxWALBytes {
 		return errSQLiteFormat
@@ -196,7 +249,9 @@ func (s *sqliteSnapshot) applyCommittedWAL(walPath string) error {
 	if s0 != binary.BigEndian.Uint32(wal[24:28]) || s1 != binary.BigEndian.Uint32(wal[28:32]) {
 		return nil
 	}
-	salt := wal[16:24]
+	salt := make([]byte, 8)
+	copy(salt, wal[16:24])
+	s.walSalt = salt
 	frameSize := 24 + s.pageSize
 	pending := make(map[uint32][]byte)
 	committed := make(map[uint32][]byte)
@@ -249,19 +304,76 @@ func (s *sqliteSnapshot) page(pageNo uint32) ([]byte, error) {
 	if walPage, ok := s.walPages[pageNo]; ok {
 		return walPage, nil
 	}
-	start := int(pageNo-1) * s.pageSize
-	end := start + s.pageSize
-	if start < 0 || end > len(s.dbBytes) {
+	if cached, ok := s.pageCache[pageNo]; ok {
+		return cached, nil
+	}
+	start := int64(pageNo-1) * int64(s.pageSize)
+	if start < 0 || start+int64(s.pageSize) > s.dbFileSize {
 		return nil, errSQLiteFormat
 	}
-	return s.dbBytes[start:end], nil
+	buf := make([]byte, s.pageSize)
+	if _, err := s.dbFile.ReadAt(buf, start); err != nil {
+		clear(buf)
+		return nil, errSQLiteFormat
+	}
+	if len(s.pageCache) >= sqliteMaxCachedPages {
+		for k, p := range s.pageCache {
+			clear(p)
+			delete(s.pageCache, k)
+		}
+	}
+	s.pageCache[pageNo] = buf
+	return buf, nil
+}
+
+func (s *sqliteSnapshot) verifyStable() error {
+	if err := checkNoActiveRollbackJournal(s.dbPath); err != nil {
+		return err
+	}
+	info, err := os.Lstat(s.dbPath)
+	if err != nil || !info.Mode().IsRegular() || info.Size() != s.dbFileSize || info.ModTime().UnixNano() != s.dbModTime {
+		return errSQLiteFormat
+	}
+	walInfo, err := os.Lstat(s.walPath)
+	if os.IsNotExist(err) {
+		if s.walExists {
+			return errSQLiteFormat
+		}
+		return nil
+	}
+	if err != nil || !walInfo.Mode().IsRegular() {
+		return errSQLiteFormat
+	}
+	if !s.walExists || walInfo.Size() != s.walSize || walInfo.ModTime().UnixNano() != s.walModTime {
+		return errSQLiteFormat
+	}
+	if len(s.walSalt) == 8 && walInfo.Size() >= 24 {
+		wf, err := os.Open(s.walPath)
+		if err != nil {
+			return errSQLiteFormat
+		}
+		var hdr [24]byte
+		_, rerr := wf.ReadAt(hdr[:], 0)
+		wf.Close()
+		if rerr != nil || !bytes.Equal(hdr[16:24], s.walSalt) {
+			return errSQLiteFormat
+		}
+	}
+	return nil
 }
 
 func (s *sqliteSnapshot) close() {
 	for _, p := range s.walPages {
 		clear(p)
 	}
-	clear(s.dbBytes)
+	for _, p := range s.pageCache {
+		clear(p)
+	}
+	clear(s.walSalt)
+	if s.dbFile != nil {
+		s.dbFile.Close()
+		s.dbFile = nil
+	}
 }
 
 func (s *sqliteSnapshot) loadSchema() error {
@@ -304,13 +416,41 @@ func (s *sqliteSnapshot) table(name string) (sqliteTableSchema, bool) {
 	return tbl, ok
 }
 
+type sqliteKeyFilter struct {
+	colIdx int
+	target string
+}
+
 func (s *sqliteSnapshot) scanTable(name string, limit int, fn func(map[string]sqliteValue) (bool, error)) error {
+	return s.scanTableWithFilter(name, limit, nil, fn)
+}
+
+func (s *sqliteSnapshot) scanTableByTextKey(name, keyCol, targetKey string, fn func(map[string]sqliteValue) (bool, error)) error {
+	tbl, ok := s.tables[name]
+	if !ok || len(tbl.columns) == 0 {
+		return errSQLiteFormat
+	}
+	keyIdx := -1
+	wantCol := strings.ToLower(keyCol)
+	for i, col := range tbl.columns {
+		if col.name == wantCol {
+			keyIdx = i
+			break
+		}
+	}
+	if keyIdx < 0 {
+		return errSQLiteFormat
+	}
+	return s.scanTableWithFilter(name, 0, &sqliteKeyFilter{colIdx: keyIdx, target: targetKey}, fn)
+}
+
+func (s *sqliteSnapshot) scanTableWithFilter(name string, limit int, filter *sqliteKeyFilter, fn func(map[string]sqliteValue) (bool, error)) error {
 	tbl, ok := s.tables[name]
 	if !ok || len(tbl.columns) == 0 {
 		return errSQLiteFormat
 	}
 	count := 0
-	return s.scanTableBTree(tbl.rootPage, 0, make(map[uint32]bool), func(rowID int64, raw []sqliteValue) (bool, error) {
+	return s.scanTableBTreeFiltered(tbl.rootPage, 0, make(map[uint32]bool), filter, func(rowID int64, raw []sqliteValue) (bool, error) {
 		count++
 		if count > sqliteMaxTableRows {
 			return false, errSQLiteFormat
@@ -338,6 +478,10 @@ func (s *sqliteSnapshot) scanTable(name string, limit int, fn func(map[string]sq
 }
 
 func (s *sqliteSnapshot) scanTableBTree(pageNo uint32, depth int, visited map[uint32]bool, fn func(int64, []sqliteValue) (bool, error)) error {
+	return s.scanTableBTreeFiltered(pageNo, depth, visited, nil, fn)
+}
+
+func (s *sqliteSnapshot) scanTableBTreeFiltered(pageNo uint32, depth int, visited map[uint32]bool, filter *sqliteKeyFilter, fn func(int64, []sqliteValue) (bool, error)) error {
 	if depth > sqliteMaxTreeDepth || visited[pageNo] {
 		return errSQLiteFormat
 	}
@@ -371,11 +515,11 @@ func (s *sqliteSnapshot) scanTableBTree(pageNo uint32, depth int, visited map[ui
 			if _, _, ok := sqliteVarint(page[cellOff+4 : s.usableSize]); !ok {
 				return errSQLiteFormat
 			}
-			if err := s.scanTableBTree(leftChild, depth+1, visited, fn); err != nil {
+			if err := s.scanTableBTreeFiltered(leftChild, depth+1, visited, filter, fn); err != nil {
 				return err
 			}
 		}
-		return s.scanTableBTree(rightChild, depth+1, visited, fn)
+		return s.scanTableBTreeFiltered(rightChild, depth+1, visited, filter, fn)
 	case 0x0d: // Table leaf B-tree page
 		if hdrOffset+8+cellCount*2 > s.usableSize {
 			return errSQLiteFormat
@@ -386,9 +530,12 @@ func (s *sqliteSnapshot) scanTableBTree(pageNo uint32, depth int, visited map[ui
 			if cellOff < hdrOffset+8 || cellOff >= s.usableSize {
 				return errSQLiteFormat
 			}
-			rowID, payload, err := s.readLeafCell(page, cellOff)
+			rowID, payload, skipped, err := s.readLeafCellFiltered(page, cellOff, filter)
 			if err != nil {
 				return err
+			}
+			if skipped {
+				continue
 			}
 			values, err := decodeSQLiteRecord(payload)
 			clear(payload)
@@ -406,24 +553,69 @@ func (s *sqliteSnapshot) scanTableBTree(pageNo uint32, depth int, visited map[ui
 	}
 }
 
-func (s *sqliteSnapshot) readLeafCell(page []byte, offset int) (int64, []byte, error) {
+func inspectLocalTextColumn(local []byte, colIdx int) (string, bool) {
+	if len(local) == 0 || colIdx < 0 {
+		return "", false
+	}
+	hdrSizeU64, pos, ok := sqliteVarint(local)
+	if !ok || int(hdrSizeU64) < pos || int(hdrSizeU64) > len(local) {
+		return "", false
+	}
+	hdrEnd := int(hdrSizeU64)
+	bodyPos := hdrEnd
+	for i := 0; i <= colIdx && pos < hdrEnd; i++ {
+		st, n, ok := sqliteVarint(local[pos:hdrEnd])
+		if !ok {
+			return "", false
+		}
+		pos += n
+		var width int
+		switch {
+		case st == 0 || st == 8 || st == 9:
+			width = 0
+		case st >= 1 && st <= 6:
+			widths := [...]int{0, 1, 2, 3, 4, 6, 8}
+			width = widths[st]
+		case st == 7:
+			width = 8
+		case st >= 12 && st%2 == 0:
+			width = int((st - 12) / 2)
+		case st >= 13 && st%2 == 1:
+			width = int((st - 13) / 2)
+		default:
+			return "", false
+		}
+		if bodyPos+width > len(local) {
+			return "", false
+		}
+		if i == colIdx {
+			if st >= 13 && st%2 == 1 {
+				return string(local[bodyPos : bodyPos+width]), true
+			}
+			return "", true
+		}
+		bodyPos += width
+	}
+	return "", false
+}
+
+func (s *sqliteSnapshot) readLeafCellFiltered(page []byte, offset int, filter *sqliteKeyFilter) (int64, []byte, bool, error) {
 	payloadSizeU64, n1, ok := sqliteVarint(page[offset:s.usableSize])
-	if !ok || payloadSizeU64 > sqliteMaxCellPayload {
-		return 0, nil, errSQLiteFormat
+	if !ok {
+		return 0, nil, false, errSQLiteFormat
 	}
 	pos := offset + n1
 	rowIDU64, n2, ok := sqliteVarint(page[pos:s.usableSize])
 	if !ok {
-		return 0, nil, errSQLiteFormat
+		return 0, nil, false, errSQLiteFormat
 	}
 	pos += n2
-	total := int(payloadSizeU64)
 	u := s.usableSize
 	x := u - 35
-	m := ((u-12)*32/255) - 23
-	local := total
-	if total > x {
-		k := m + ((total - m) % (u - 4))
+	m := ((u - 12) * 32 / 255) - 23
+	local := int(payloadSizeU64)
+	if payloadSizeU64 > uint64(x) {
+		k := m + int((payloadSizeU64-uint64(m))%uint64(u-4))
 		if k <= x {
 			local = k
 		} else {
@@ -431,24 +623,34 @@ func (s *sqliteSnapshot) readLeafCell(page []byte, offset int) (int64, []byte, e
 		}
 	}
 	if local < 0 || pos+local > u {
-		return 0, nil, errSQLiteFormat
+		return 0, nil, false, errSQLiteFormat
 	}
+	localSlice := page[pos : pos+local]
+	if filter != nil {
+		if text, decoded := inspectLocalTextColumn(localSlice, filter.colIdx); decoded && text != filter.target {
+			return 0, nil, true, nil
+		}
+	}
+	if payloadSizeU64 > sqliteMaxCellPayload {
+		return 0, nil, false, errSQLiteFormat
+	}
+	total := int(payloadSizeU64)
 	out := make([]byte, 0, total)
-	out = append(out, page[pos:pos+local]...)
+	out = append(out, localSlice...)
 	if total > local {
 		if pos+local+4 > u {
-			return 0, nil, errSQLiteFormat
+			return 0, nil, false, errSQLiteFormat
 		}
 		overflowPage := binary.BigEndian.Uint32(page[pos+local : pos+local+4])
 		seenOverflow := make(map[uint32]bool)
 		for len(out) < total {
 			if overflowPage == 0 || seenOverflow[overflowPage] {
-				return 0, nil, errSQLiteFormat
+				return 0, nil, false, errSQLiteFormat
 			}
 			seenOverflow[overflowPage] = true
 			ovPage, err := s.page(overflowPage)
 			if err != nil {
-				return 0, nil, err
+				return 0, nil, false, errSQLiteFormat
 			}
 			nextPage := binary.BigEndian.Uint32(ovPage[0:4])
 			chunk := u - 4
@@ -460,7 +662,7 @@ func (s *sqliteSnapshot) readLeafCell(page []byte, offset int) (int64, []byte, e
 			overflowPage = nextPage
 		}
 	}
-	return int64(rowIDU64), out, nil
+	return int64(rowIDU64), out, false, nil
 }
 
 func sqliteVarint(buf []byte) (uint64, int, bool) {

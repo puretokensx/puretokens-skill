@@ -22,7 +22,7 @@ const inventoryFormat = "puretokens-managed-files-v1"
 var currentSkillNames = []string{
 	"puretokens-balance", "puretokens-connection", "puretokens-models",
 	"puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate",
-	"puretokens-embedding", "puretokens-rerank", "puretokens-update",
+	"puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack",
 }
 
 var installationNames = append(append([]string{}, currentSkillNames...), ".puretokens-executor")

@@ -1,0 +1,46 @@
+{
+  "$schema": "https://puretokensx.com/schemas/media-execution-contract.schema.json",
+  "schemaVersion": 1,
+  "kind": "switch-pack",
+  "transport": {
+    "localProjectAuthoring": true,
+    "requiresNoPython": true,
+    "doesNotReadCredentialsOrHostConfiguration": true,
+    "doesNotRequireNetwork": true,
+    "doesNotSubmitMediaOrUseMcp": true
+  },
+  "operations": {
+    "authorManifest": {
+      "schemaVersion": "1.0",
+      "manifestSchema": "references/schema_v1.json",
+      "supportedProjectTypes": [
+        "mv",
+        "comic_drama",
+        "short_film"
+      ],
+      "supportedImportModes": [
+        "create",
+        "merge"
+      ],
+      "supportedOutputFormats": [
+        "directory",
+        "manifest",
+        "swpkg"
+      ],
+      "maxManifestBytes": 8388608,
+      "maxSourceImageBytes": 33554432,
+      "maxAudioTrackBytes": 16777216,
+      "maxCanvasNodes": 100,
+      "maxCanvasEdges": 200
+    }
+  },
+  "result": {
+    "requiresNoPython": true,
+    "rejectsPathTraversal": true,
+    "rejectsCyclicRefAssetIds": true,
+    "preservesReadyAssets": true,
+    "marksMissingAssetsToGenerate": true,
+    "doesNotAutoSubmitPaidMedia": true,
+    "supportsSwpkgRoundTrip": true
+  }
+}

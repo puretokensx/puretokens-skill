@@ -31,7 +31,7 @@ description: 当前宿主使用 Pure Tokens 连接，用户要求文字配音、
 下载回执本身不等于交接；按当前宿主能力优先原生附件（`attached`）或对话内渲染（`rendered_inline`），无媒体输出工具的终端会话给出已校验绝对路径（`path_presented`）且不冒充附件；文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。
 <!-- /generated:operations -->
 
-克隆声音、音频翻译、实时对话未接入，不用其他操作替代。用法／音色／写稿只读本地说明，不运行 init、doctor、models 或付费请求；查账户模型交给 puretokens-models。ElevenLabs 专用规则见 [专用指南](references/elevenlabs-usage.md)，各协议不可互换。
+克隆声音、音频翻译、实时对话未接入，不用其他操作替代。用法／音色／写稿只读本地说明，不运行 init、doctor、models 或付费请求；查账户模型交给 puretokens-models。ElevenLabs 专用规则见 [专用指南](references/elevenlabs-usage.md)，各协议不可互换；404 等失败直接停止，不转网页。
 
 ## 同步执行与边界
 

@@ -115,9 +115,12 @@ let skillsBundle;
     skillsBundle = { filename: name, sha256: createHash("sha256").update(bytes).digest("hex"), bytes: bytes.length };
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
-const mirrorOrigin = "https://console.puretokensx.com/releases/puretokens-skill";
+const mirrorOrigin = process.env.PURETOKENS_OFFICIAL_MIRROR_ORIGIN === "https://console.puretokensx.com/releases/puretokens-skill"
+  ? process.env.PURETOKENS_OFFICIAL_MIRROR_ORIGIN
+  : undefined;
 if (!sameSnapshot(sourceSnapshot, await snapshot(root, sourceScopes)) || matchingCommit(sourceSnapshot) !== sourceCommit) sourceCommit = null;
-await writeFile(path.join(destination, "release-manifest.json"), `${JSON.stringify({ schemaVersion: 2, version: manifest.version, sourceCommit, mirrorOrigin, installers, skillsBundle, files }, null, 2)}\n`);
+const releaseManifest = { schemaVersion: 2, version: manifest.version, sourceCommit, ...(mirrorOrigin ? { mirrorOrigin } : {}), installers, skillsBundle, files };
+await writeFile(path.join(destination, "release-manifest.json"), `${JSON.stringify(releaseManifest, null, 2)}\n`);
 console.log(sourceCommit
   ? `Prepared ${Object.keys(files).length} platform-only releases matching source commit ${sourceCommit}.`
   : `Prepared ${Object.keys(files).length} draft platform candidates. sourceCommit is unavailable because source/build inputs are not verified against a clean commit; fetch will not select these as published assets.`);

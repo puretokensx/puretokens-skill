@@ -5,7 +5,7 @@
       "id": "image",
       "skill": "puretokens-image",
       "label": "图片生成／编辑",
-      "command": "submit",
+      "command": "image",
       "kind": "image",
       "operations": [
         "generate",
@@ -19,7 +19,7 @@
       "id": "video",
       "skill": "puretokens-video",
       "label": "视频生成／编辑",
-      "command": "submit",
+      "command": "video",
       "kind": "video",
       "operations": [
         "generate",

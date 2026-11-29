@@ -27,7 +27,8 @@
         "evaluate",
         "audio",
         "embedding",
-        "rerank"
+        "rerank",
+        "switch-pack"
       ]
     },
     "transport": {
@@ -37,6 +38,9 @@
         },
         {
           "$ref": "#/$defs/updateTransport"
+        },
+        {
+          "$ref": "#/$defs/switchPackTransport"
         }
       ]
     },
@@ -66,6 +70,9 @@
         },
         "sync": {
           "$ref": "#/$defs/syncOperation"
+        },
+        "authorManifest": {
+          "type": "object"
         },
         "init": {
           "$ref": "#/$defs/initOperation"
@@ -1141,6 +1148,24 @@
         "doesNotSubmitMediaOrUseMcp": {
           "const": true
         }
+      },
+      "additionalProperties": false
+    },
+    "switchPackTransport": {
+      "type": "object",
+      "required": [
+        "localProjectAuthoring",
+        "requiresNoPython",
+        "doesNotReadCredentialsOrHostConfiguration",
+        "doesNotRequireNetwork",
+        "doesNotSubmitMediaOrUseMcp"
+      ],
+      "properties": {
+        "localProjectAuthoring": { "const": true },
+        "requiresNoPython": { "const": true },
+        "doesNotReadCredentialsOrHostConfiguration": { "const": true },
+        "doesNotRequireNetwork": { "const": true },
+        "doesNotSubmitMediaOrUseMcp": { "const": true }
       },
       "additionalProperties": false
     },

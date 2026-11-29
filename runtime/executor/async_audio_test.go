@@ -189,7 +189,7 @@ func TestAsyncAudioWaitBudgetAndProtocolIsolation(t *testing.T) {
 	if err := saveTaskRecord(record, recordFromRequest(request), true); err != nil {
 		t.Fatal(err)
 	}
-	for i := 1; i <= 2; i++ {
+	for i := 1; i <= defaultVideoAutoWaitWindows; i++ {
 		var out bytes.Buffer
 		if err := executeRecordedTask("wait", record, taskRequest{}, 0, "", &out, svc); err != nil {
 			t.Fatal(err)
@@ -198,11 +198,11 @@ func TestAsyncAudioWaitBudgetAndProtocolIsolation(t *testing.T) {
 		if err != nil || saved.WaitWindowsCompleted != i {
 			t.Fatal("lost wait budget")
 		}
-		if i == 2 && !strings.Contains(out.String(), `"next_step":"await_user"`) {
+		if i == defaultVideoAutoWaitWindows && !strings.Contains(out.String(), `"next_step":"await_user"`) {
 			t.Fatal("wait budget did not stop")
 		}
 	}
-	if reads != 14 {
+	if reads != 4*defaultVideoAutoWaitWindows {
 		t.Fatal("unexpected wait budget", reads)
 	}
 	for _, model := range []string{"gemini-3.8-flash-tts", "lyria-3.5", "lyria-3-pro-preview"} {

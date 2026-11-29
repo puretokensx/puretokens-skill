@@ -15,9 +15,9 @@ const skillNames = [
   "puretokens-models",
   "puretokens-image",
   "puretokens-video",
-  "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update"
+  "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack"
 ];
-const apiSkillNames = skillNames.filter((name) => name !== "puretokens-update");
+const apiSkillNames = skillNames.filter((name) => name !== "puretokens-update" && name !== "puretokens-switch-pack");
 const apiOrigin = "https://api.puretokensx.com";
 const executorRequestStart = "invoke_the_checksum_verified_managed_native_executor_with_the_current_host_id_and_fixed_request";
 const executorRequestActualFailureOnly = "report_only_an_actual_executor_network_credential_adapter_or_attachment_byte_failure_and_never_open_a_browser_desktop_ui_or_computer_use";
@@ -204,9 +204,9 @@ test("media entrypoints route exceptional detail without weakening support priva
     assert.match(usage, /## Continuation record/);
     assert.match(usage, /Across computers or operating systems/);
     assert.match(skill, /不先查余额、init、doctor、preflight 或实时目录/);
-    assert.match(skill, /累计两个窗口/);
+    assert.match(skill, /累计 (?:3|7) 个 90 秒窗口/);
     assert.match(skill, /取消、失败回执、网络超时、未知状态或对账均停止自动续接/);
-    assert.match(skill, /实际交接后才执行/);
+    assert.match(skill, /实际交接后才.*执行/);
     assert.match(failure, /api_request_attempted=true/);
     assert.match(failure, /不自动导出、上传、读取凭据或追加诊断/);
     assert.match(receipt.failure.conditionalFields.support, /never the whole receipt/);
@@ -238,10 +238,10 @@ for (const kind of ["image", "video"]) {
     assert.match(shortPath, /宿主必须先物化附件时才保存一份字节不变的文件/);
     assert.match(shortPath, /收到回执后直接按 `next_step` 执行/);
     assert.match(shortPath, /不在 wait、content、deliver 之间插入任务清单或额外规划/);
-    assert.match(shortPath, /不能把 submit、wait、content 合成一个命令/);
+    assert.match(shortPath, /切勿自行用 shell 串接 `submit && wait && content`/);
     assert.match(skill, /先告知返回的 task_id 和状态/);
-    assert.match(skill, /累计两个窗口/);
-    assert.match(skill, /实际交接后才执行/);
+    assert.match(skill, /累计 (?:3|7) 个 90 秒窗口/);
+    assert.match(skill, /实际交接后才.*执行/);
     assert.match(skill, /media_operation/);
     assert.match(skill, /没有声明的传输方式就停止/);
   });

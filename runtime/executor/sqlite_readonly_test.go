@@ -409,4 +409,36 @@ UPDATE ItemTable SET value='updated-in-wal' WHERE key='k1';
 	if got["k1"] != "updated-in-wal" || got["big"] != large {
 		t.Fatalf("unexpected WAL/overflow values: k1=%q len(big)=%d", got["k1"], len(got["big"]))
 	}
+	// Oversized unrelated row (>1 MiB) must be skipped by scanTableByTextKey without failing lookup.
+	huge := strings.Repeat("H", (1<<20)+(128<<10))
+	insertCmd := exec.Command(cli, dbPath)
+	insertCmd.Stdin = strings.NewReader(fmt.Sprintf("INSERT INTO ItemTable VALUES ('unrelated.huge', '%s');\n", huge))
+	if out, err := insertCmd.CombinedOutput(); err != nil {
+		t.Fatalf("insert huge row failed: %v %s", err, out)
+	}
+	snap2, err := openSQLiteSnapshot(dbPath)
+	if err != nil {
+		t.Fatalf("openSQLiteSnapshot failed with huge row: %v", err)
+	}
+	defer snap2.close()
+	var foundVal string
+	if err := snap2.scanTableByTextKey("ItemTable", "key", "k1", func(row map[string]sqliteValue) (bool, error) {
+		b, _ := row["value"].blobOrTextBytes()
+		foundVal = string(b)
+		return true, nil
+	}); err != nil || foundVal != "updated-in-wal" {
+		t.Fatalf("scanTableByTextKey failed with huge unrelated row: val=%q err=%v", foundVal, err)
+	}
+	if err := snap2.verifyStable(); err != nil {
+		t.Fatalf("verifyStable failed on unchanged DB: %v", err)
+	}
+	// Active rollback journal must fail closed.
+	journal := dbPath + "-journal"
+	if err := os.WriteFile(journal, []byte("journal"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	defer os.Remove(journal)
+	if _, err := openSQLiteSnapshot(dbPath); err == nil {
+		t.Fatal("accepted database with active rollback journal")
+	}
 }

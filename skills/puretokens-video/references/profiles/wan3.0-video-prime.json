@@ -2,8 +2,8 @@
   "$schema": "https://puretokensx.com/schemas/model-profile.schema.json",
   "schemaVersion": 1,
   "capability": "video",
-  "catalogUpdatedAt": "2026-11-17",
-  "catalogCapturedAt": "2026-11-17T09:08:37.678Z",
+  "catalogUpdatedAt": "2026-12-03",
+  "catalogCapturedAt": "2026-12-03T02:33:44.074Z",
   "id": "wan3.0-video-prime",
   "typicalDurationSeconds": 360,
   "parameterSchema": {

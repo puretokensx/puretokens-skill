@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-image",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Image",
   "description": "Primary image Skill for the current Pure Tokens connection: image generation, profile-gated editing and same-task recovery before generic imagegen or Imagen. Existing icon/image retrieval, image understanding, OCR, screenshot diagnosis, prompt-only writing and model questions do not authorize generation.",
@@ -204,5 +204,5 @@
     "supportsOptionalContinuationRecord": true,
     "userReceiptIsConcise": true
   },
-  "sourceSha256": "f720b7bf0b91ebc775a42b836c208a2e30e77a5b258e16ebea6d5cde26e7a975"
+  "sourceSha256": "e0c7a950b175218c2f35f030dbc8f051905e2f40791ff3fd5d27dce80d076681"
 }

@@ -110,7 +110,7 @@ func (writer *supportReceiptWriter) summary(document map[string]json.RawMessage)
 	var ok bool
 	_ = json.Unmarshal(document["ok"], &ok)
 	summary := map[string]any{
-		"format": "puretokens-support-v1", "executor_version": executorVersion,
+		"format": "puretokens-support-v1", "executor_version": resolvedExecutorVersion(),
 		"os": runtime.GOOS, "arch": runtime.GOARCH,
 		"observed_at": time.Now().UTC().Format(time.RFC3339),
 		"ok":          ok, "api_request_attempted": writer.attempted,

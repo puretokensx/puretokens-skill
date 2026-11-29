@@ -51,13 +51,23 @@ Pure Tokens 是一个提供多种模型能力的 AI 服务平台。你可以在�
 - `检查是否有 Skill 更新。`／`更新 Pure Tokens Skills。`
 - `诊断当前宿主的 Skill 安装和连接。`
 
+## 不安装 Switch 怎么配置连接
+
+不安装 Pure Tokens Switch 同样可以正常使用全部 Skills，按你的配置习惯任选其一即可：
+
+1. **手动修改宿主配置或使用 CC Switch**：只要把当前客户端的原生配置指向 `https://api.puretokensx.com` 并填好你的 Pure Tokens API Key，执行器**始终优先读取宿主当前生效的原生配置**（不会被旧统一文件覆盖），直接可用。
+2. **本机终端单独配置统一连接文件**（适合无原生配置文件／暂无专用适配器的宿主）：在你自己的本机终端执行一次（**切勿把 Key 发给对话中的 Agent**）：
+   - macOS / Linux：`~/.agents/skills/.puretokens-executor/puretokens-api auth set --host <host-id>`（按提示从 `stdin` 输入 Key，自动以 `0600` 权限写入 `~/.puretokens/connections/<host-id>.json`）
+   - Windows PowerShell：`& "$env:USERPROFILE\.agents\skills\.puretokens-executor\puretokens-api.exe" auth set --host <host-id>`（写入 `%LOCALAPPDATA%\puretokens\connections\<host-id>.json`）
+   - 查看状态 / 清理：把 `set` 换成 `status` 或 `clear`（执行器仅在宿主无原生配置时兜底读取该文件；注：Switch 客户端自动写入该统一文件将于后续 Switch 版本跟进）。
+
 ## 操作与恢复
 
 <!-- generated:operations -->
 | 用户需求 | 命令与请求 | 返回方式 | 恢复与交付 |
 | --- | --- | --- | --- |
-| 图片生成／编辑 | `submit`；`kind=image` | 异步；先回执，再独立等待／下载 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
-| 视频生成／编辑 | `submit`；`kind=video` | 异步；先回执，再独立等待／下载 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
+| 图片生成／编辑 | `image`；`kind=image` | 异步；一步提交并有界等待90秒自动取回（兼容 `submit`） | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
+| 视频生成／编辑 | `video`；`kind=video` | 异步；一步提交并有界等待90秒自动取回（兼容 `submit`） | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
 | 文字配音 | `audio`；`operation=speech` | 同步；一次请求最多90秒 | 仅已有文件 `audio-verify` 后重新交接；无任务查询 |
 | 录音转写 | `audio`；`operation=transcribe` | 同步；一次请求最多90秒 | 无任务查询或结果找回；不自动重发 |
 | 音效／声音场景 | `audio`；`operation=generate` | 同步；一次请求最多90秒 | 仅已有文件 `audio-verify` 后重新交接；无任务查询 |
@@ -100,6 +110,11 @@ Pure Tokens 是一个提供多种模型能力的 AI 服务平台。你可以在�
 候选文本排序，保存明确的绝对新 `.json`。top_n 可省略，默认返回全部。
 结果保留从1开始的排名、从0开始的原始候选编号和原始有限相关分；
 可展示与文件相同的排序摘要。分值不是概率、正确率或跨请求可比分数。
+
+`puretokens-switch-pack` 面向 Pure Tokens Switch（AI 漫剧）开放项目包规范（`v2.0`，兼容 `v1.0`），
+在本地零 Python 依赖地编写 `switch.manifest.json` 并按需输出本地文件夹或 `.swpkg`
+（支持 `mv`、`comic_drama`、`short_film`、`merge` 与反向导出二次迭代），
+不读取宿主凭据、不自动提交付费媒体任务。
 
 这两个入口新增于0.19.5候选，是否已正式分发以安装版本为准。同步单次最多90秒，
 请求最多1 MiB、响应最多2 MiB，单条文本最多32768个 Unicode 字符，

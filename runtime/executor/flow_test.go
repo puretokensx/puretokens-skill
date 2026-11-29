@@ -14,17 +14,23 @@ import (
 )
 
 func TestPendingWindowsAreSuccessfulAndBoundAutomaticContinuation(t *testing.T) {
-	for _, kind := range []string{"image", "video"} {
-		request := taskRequest{Kind: kind, TaskID: "paid-task", Poll: &pollRequest{MaxStatusReads: 1}}
-		for window := 1; window <= 3; window++ {
+	for _, tc := range []struct {
+		kind  string
+		limit int
+	}{
+		{"image", defaultImageAutoWaitWindows},
+		{"video", defaultVideoAutoWaitWindows},
+	} {
+		request := taskRequest{Kind: tc.kind, TaskID: "paid-task", Poll: &pollRequest{MaxStatusReads: 1}}
+		for window := 1; window <= tc.limit+1; window++ {
 			result, reads, err := runPollingRequestTimeline(t, request, func(int, time.Duration) pollingReply { return pollingReply{} })
 			wantNext := "await_user"
-			if window == 1 {
+			if window < tc.limit {
 				wantNext = "wait"
 			}
 			if err != nil || !result.OK || result.Status != "pending" || result.FailurePhase != "" || result.ErrorMessage != "" ||
-				result.WaitOutcome != "window_ended" || result.WaitWindowsCompleted != min(window, 2) || result.NextStep != wantNext || len(reads) != 1 {
-				t.Fatalf("window %d: %+v reads=%v err=%v", window, result, reads, err)
+				result.WaitOutcome != "window_ended" || result.WaitWindowsCompleted != min(window, tc.limit) || result.NextStep != wantNext || len(reads) != 1 {
+				t.Fatalf("%s window %d: %+v reads=%v err=%v", tc.kind, window, result, reads, err)
 			}
 			request.WaitWindowsCompleted = result.WaitWindowsCompleted
 		}

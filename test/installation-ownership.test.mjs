@@ -54,7 +54,7 @@ test("interrupted update recovery preserves user changes and retains its backup"
 });
 test("all managed provenance entries derive from the registry", async () => {
   const entries = await getManagedSkillProvenances();
-  assert.equal(entries.length, 10);
+  assert.equal(entries.length, 11);
   for (const entry of entries) {
     assert.match(entry.name, /^puretokens-/);
     assert.match(entry.sourceSha256, /^[a-f0-9]{64}$/);
@@ -78,7 +78,7 @@ test("six-Skill upgrade adds evaluation and preserves a conflicting user-owned S
   const evaluation = path.join(f.target, "puretokens-evaluate");
   await rm(evaluation, { recursive: true });
   await rm(path.join(f.target, "puretokens-audio"), { recursive: true });
-  for (const name of ["puretokens-embedding", "puretokens-rerank"]) {
+  for (const name of ["puretokens-embedding", "puretokens-rerank", "puretokens-switch-pack"]) {
     await rm(path.join(f.target, name), { recursive: true });
   }
   const executor = path.join(f.target, ".puretokens-executor", "puretokens-api");
@@ -128,7 +128,7 @@ test("seven-Skill installation adds audio without replacing user-owned audio con
  await f.install();
  const audio=path.join(f.target,"puretokens-audio");
  await rm(audio,{recursive:true});
- for(const name of ["puretokens-embedding","puretokens-rerank"]){
+ for(const name of ["puretokens-embedding","puretokens-rerank","puretokens-switch-pack"]){
   await rm(path.join(f.target,name),{recursive:true});
  }
  await mkdir(audio);
@@ -146,7 +146,7 @@ test("seven-Skill installation adds audio without replacing user-owned audio con
 test("eight-Skill upgrade adds embedding and rerank while preserving same-name user content", async t => {
   const f = await fixture(t);
   await f.install();
-  const added = ["puretokens-embedding", "puretokens-rerank"];
+  const added = ["puretokens-embedding", "puretokens-rerank", "puretokens-switch-pack"];
   for (const name of added) await rm(path.join(f.target, name), { recursive: true });
   const previous = (await readdir(f.target)).filter(name => name.startsWith("puretokens-") || name === ".puretokens-executor");
   assert.equal(previous.length, 9);
@@ -171,7 +171,7 @@ test("eight-Skill upgrade adds embedding and rerank while preserving same-name u
   await f.install();
   await execFile("sh", [installer, "verify-installed", "--target", f.target]);
   const directories = (await readdir(f.target)).filter(name => name.startsWith("puretokens-") || name === ".puretokens-executor");
-  assert.equal(directories.length, 11);
+  assert.equal(directories.length, 12);
   for (const name of directories) {
     const inventory = JSON.parse(await readFile(path.join(f.target, name, ".puretokens-managed.json"), "utf8"));
     assert.equal(inventory.name, name);

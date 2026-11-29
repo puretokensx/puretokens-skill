@@ -81,7 +81,7 @@ func credentialFromTraeDatabase(path string) (string, error) {
 		var matched []byte
 		matches := 0
 		var formatErr bool
-		scanErr := snap.scanTable("ItemTable", 0, func(row map[string]sqliteValue) (bool, error) {
+		scanErr := snap.scanTableByTextKey("ItemTable", "key", key, func(row map[string]sqliteValue) (bool, error) {
 			rowKey, ok := row["key"].text()
 			if !ok || rowKey != key {
 				return true, nil
@@ -214,7 +214,7 @@ func credentialFromTraeDatabase(path string) (string, error) {
 		return "", clientSelectionFailure()
 	}
 	after, err := checkOctopDatabasePath(path)
-	if err != nil || !os.SameFile(before, after) {
+	if err != nil || !os.SameFile(before, after) || snap.verifyStable() != nil {
 		return "", clientFormatFailure()
 	}
 	return token, nil

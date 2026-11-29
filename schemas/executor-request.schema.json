@@ -125,8 +125,8 @@
     "wait_windows_completed": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 7,
-      "description": "Saturated count of completed 90-second foreground wait windows. Preserve across continuation; default conservative cap is 2 windows, up to 7 for video/async-audio when wait_until_complete is explicitly authorized."
+      "maximum": 10,
+      "description": "Saturated count of completed 90-second foreground wait windows. Preserve across continuation; default cap is 3 for image and 7 for video/async-audio, up to 10 when wait_until_complete is explicitly authorized."
     }
   },
   "additionalProperties": false,
@@ -310,7 +310,7 @@
       "then": {
         "properties": {
           "wait_windows_completed": {
-            "maximum": 2
+            "maximum": 3
           },
           "poll": {
             "properties": {

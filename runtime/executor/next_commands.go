@@ -57,9 +57,11 @@ func withRecordedNextCommands(result receipt, host, recordPath string, record ta
 			result.NextCommand = command("download-link", "--index", strconv.Itoa(index))
 		}
 	case "deliver":
+		// Do not pre-fill a delivery method in after_handoff_command: the host
+		// must explicitly record whether it actually attached, rendered inline,
+		// or only presented a verified local path (--method <tier>).
 		if len(result.DownloadedIndexes) > 0 {
-			// Run only after the host has actually handed this file to the user.
-			result.AfterHandoffCommand = command("delivered", "--index", strconv.Itoa(result.DownloadedIndexes[0]))
+			result.AfterHandoffCommand = nil
 		}
 	}
 	return result

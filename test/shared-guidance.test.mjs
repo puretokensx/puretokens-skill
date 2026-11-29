@@ -58,9 +58,9 @@ test("shared guidance is generated, detects drift and synchronizes self-containe
   const mappedContract = (await readFile(mappedContractPath, "utf8")) + "\nSynthetic contract-sync fixture.\n";
   await writeFile(mappedContractPath, mappedContract);
   const drift = await syncSkillGuidance(root);
-  assert.equal(drift.filter(file => file.endsWith("/SKILL.md")).length, 10);
-  assert.equal(drift.filter(file => file.endsWith("/desktop-hosts.md")).length, 10);
-  assert.equal(drift.filter(file => file.endsWith("/claude-mapped-connection.md")).length, 10);
+  assert.equal(drift.filter(file => file.endsWith("/SKILL.md")).length, 11);
+  assert.equal(drift.filter(file => file.endsWith("/desktop-hosts.md")).length, 11);
+  assert.equal(drift.filter(file => file.endsWith("/claude-mapped-connection.md")).length, 11);
   assert.deepEqual(await syncSkillGuidance(root, { write: true }), drift);
   assert.deepEqual(await syncSkillGuidance(root), []);
   const registry = JSON.parse(await readFile(path.join(root, "skills/index.json"), "utf8"));

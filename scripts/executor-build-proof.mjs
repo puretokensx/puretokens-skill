@@ -13,7 +13,7 @@ export async function executorInputs(root) {
       !Array.isArray(config.platforms) || config.platforms.length !== 6 || new Set(config.platforms).size !== 6 ||
       config.platforms.some(p => !/^(darwin|linux|windows)-(amd64|arm64)$/.test(p)) ||
       JSON.stringify(config.flags) !== JSON.stringify(["-trimpath", "-buildvcs=false"]) || config.linkerFlags !== "-s -w -buildid=") throw new Error("Unsupported executor build configuration");
-  const files = ["package.json", "scripts/build-executor.mjs", "scripts/executor-build-proof.mjs"];
+  const files = ["scripts/build-executor.mjs", "scripts/executor-build-proof.mjs"];
   async function visit(relative) {
     for (const name of await readdir(path.join(root,relative))) {
       if (["bin", "testdata"].includes(name)) continue;
@@ -40,7 +40,8 @@ export function checkToolchain(config, directory) {
   if(actual!==config.toolchain) throw new Error(`Executor build requires ${config.toolchain}; actual compiler is ${actual}`);
 }
 export function compileExecutor(root, inputs, version, platform, output) {
-  const linkerFlags = `${inputs.config.linkerFlags} -X main.executorVersion=${version} -X main.executorSourceSHA256=${inputs.sourceSha256}`;
+  void version;
+  const linkerFlags = `${inputs.config.linkerFlags} -X main.executorSourceSHA256=${inputs.sourceSha256}`;
   execFileSync("go",["build",...inputs.config.flags,"-ldflags",linkerFlags,"-o",output,"."],{cwd:path.join(root,"runtime/executor"),env:buildEnvironment(platform),stdio:"pipe"});
 }
 export async function verifyExecutorBuild(root=buildRoot,{rebuild=false}={}) {

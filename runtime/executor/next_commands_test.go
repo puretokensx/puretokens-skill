@@ -60,8 +60,7 @@ func TestRecordedReceiptsEmitNextCommandAndAfterHandoffCommand(t *testing.T) {
 		t.Fatal(err)
 	}
 	downloaded := decodeReceipt(t, &out)
-	wantDelivered := []string{exe, "delivered", "--host", "codex", "--record", recordPath, "--index", "0"}
-	if downloaded.NextStep != "deliver" || downloaded.NextCommand != nil || !reflect.DeepEqual(downloaded.AfterHandoffCommand, wantDelivered) {
+	if downloaded.NextStep != "deliver" || downloaded.NextCommand != nil || downloaded.AfterHandoffCommand != nil {
 		t.Fatalf("unexpected deliver commands: %+v", downloaded)
 	}
 
@@ -178,7 +177,11 @@ func TestDeliveryMethodsRecordHonestTierAndRejectInvalidMethod(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Reject unsupported --method or --method on non-delivered commands.
+	// Reject omitted --method, unsupported --method, or --method on non-delivered commands.
+	out.Reset()
+	if err := run([]string{"delivered", "--host", "claude-code", "--record", recordPath, "--index", "0"}, nil, &out); err == nil {
+		t.Fatal("accepted delivered without explicit --method")
+	}
 	out.Reset()
 	if err := run([]string{"delivered", "--host", "claude-code", "--record", recordPath, "--index", "0", "--method", "faked"}, nil, &out); err == nil {
 		t.Fatal("accepted unsupported delivery method")
@@ -213,7 +216,7 @@ func TestVideoTypicalDurationAndOptInExtendedWaitWindows(t *testing.T) {
 	svc.wait = func(context.Context, time.Duration) bool { return true }
 	dir := t.TempDir()
 
-	// Conservative default (no wait_until_complete): stops after 2 windows, emits typical_duration_seconds.
+	// Default video wait budget preserves ~10 min across 90s windows (7 windows).
 	conservativeRecord := filepath.Join(dir, "conservative.json")
 	var out bytes.Buffer
 	if err := executeRecordedTask("submit", conservativeRecord, taskRequest{Kind: "video", Operation: "generate", Model: "MiniMax-H3", Prompt: "ocean waves"}, 0, "", &out, svc); err != nil {
@@ -223,18 +226,18 @@ func TestVideoTypicalDurationAndOptInExtendedWaitWindows(t *testing.T) {
 	if sub.TypicalDurationSecs != 240 || sub.RetryNotBefore == "" {
 		t.Fatalf("expected video typical_duration_seconds=240 and initial retry_not_before, got %+v", sub)
 	}
-	for w := 1; w <= 2; w++ {
+	for w := 1; w <= defaultVideoAutoWaitWindows; w++ {
 		out.Reset()
 		if err := executeRecordedTask("resume", conservativeRecord, taskRequest{}, 0, "", &out, svc); err != nil {
 			t.Fatal(err)
 		}
 	}
 	conservativeEnd := decodeReceipt(t, &out)
-	if conservativeEnd.NextStep != "await_user" || conservativeEnd.WaitWindowsCompleted != 2 {
-		t.Fatalf("conservative default did not stop at 2 windows: %+v", conservativeEnd)
+	if conservativeEnd.NextStep != "await_user" || conservativeEnd.WaitWindowsCompleted != defaultVideoAutoWaitWindows {
+		t.Fatalf("default video budget did not stop at %d windows: %+v", defaultVideoAutoWaitWindows, conservativeEnd)
 	}
 
-	// Explicit wait_until_complete=true on MiniMax-H3 (240s -> 6 windows): continues past window 2 and stops at window 6.
+	// Explicit wait_until_complete=true on MiniMax-H3 (240s -> 8 windows): continues past default 7 and stops at window 8.
 	extendedRecord := filepath.Join(dir, "extended.json")
 	out.Reset()
 	if err := executeRecordedTask("submit", extendedRecord, taskRequest{
@@ -243,14 +246,14 @@ func TestVideoTypicalDurationAndOptInExtendedWaitWindows(t *testing.T) {
 	}, 0, "", &out, svc); err != nil {
 		t.Fatal(err)
 	}
-	for w := 1; w <= 6; w++ {
+	for w := 1; w <= 8; w++ {
 		out.Reset()
 		if err := executeRecordedTask("resume", extendedRecord, taskRequest{}, 0, "", &out, svc); err != nil {
 			t.Fatal(err)
 		}
 		res := decodeReceipt(t, &out)
 		wantNext := "wait"
-		if w == 6 {
+		if w == 8 {
 			wantNext = "await_user"
 		}
 		if res.NextStep != wantNext || res.WaitWindowsCompleted != w {

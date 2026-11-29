@@ -269,7 +269,7 @@ func TestMusicWaitBudgetDoesNotResetOnResume(t *testing.T) {
 	}
 	svc := fixtureService(server)
 	svc.wait = func(context.Context, time.Duration) bool { return true }
-	for i := 1; i <= 2; i++ {
+	for i := 1; i <= defaultVideoAutoWaitWindows; i++ {
 		var out bytes.Buffer
 		if err := executeRecordedTask("wait", record, taskRequest{}, 0, "", &out, svc); err != nil {
 			t.Fatal(err)
@@ -279,7 +279,7 @@ func TestMusicWaitBudgetDoesNotResetOnResume(t *testing.T) {
 			t.Fatal("lost window count")
 		}
 	}
-	if reads != 14 {
+	if reads != 4*defaultVideoAutoWaitWindows {
 		t.Fatal("unbounded polling", reads)
 	}
 }

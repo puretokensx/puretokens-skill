@@ -120,9 +120,9 @@ export async function validateRepository() {
     }
   }
 
-  const expected = ["puretokens-balance", "puretokens-connection", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update"];
+  const expected = ["puretokens-balance", "puretokens-connection", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack"];
   if (registry.skills.length !== expected.length || expected.some((name, index) => registry.skills[index]?.name !== name)) {
-    errors.push("skills/index.json must list the ten specialist Skills in order");
+    errors.push("skills/index.json must list the eleven specialist Skills in order");
   }
 
   for (const entry of registry.skills) {
@@ -447,6 +447,25 @@ function validateExecutionContract(errors, directory, contract) {
   if (contract.schemaVersion !== 1 || contract.kind !== kind) errors.push(`${label} must be schemaVersion=1 for ${kind}`);
   if (kind === "update") {
     validateUpdateContract(errors, label, contract);
+    return;
+  }
+  if (kind === "switch-pack") {
+    const t = contract.transport;
+    if (!t || t.localProjectAuthoring !== true || t.requiresNoPython !== true ||
+      t.doesNotReadCredentialsOrHostConfiguration !== true || t.doesNotRequireNetwork !== true ||
+      t.doesNotSubmitMediaOrUseMcp !== true) {
+      errors.push(`${label} must declare local zero-Python authoring without credentials, network, or paid media`);
+    }
+    const op = contract.operations?.authorManifest;
+    if (!op || op.schemaVersion !== "1.0" || op.manifestSchema !== "references/schema_v1.json" ||
+      op.maxCanvasNodes !== 100 || op.maxCanvasEdges !== 200) {
+      errors.push(`${label} must declare the v1.0 Switch manifest schema and canvas bounds`);
+    }
+    const r = contract.result;
+    if (!r || r.requiresNoPython !== true || r.rejectsPathTraversal !== true ||
+      r.rejectsCyclicRefAssetIds !== true || r.doesNotAutoSubmitPaidMedia !== true || r.supportsSwpkgRoundTrip !== true) {
+      errors.push(`${label} must require zero Python, path/DAG safety, no auto paid submission, and .swpkg round-trip`);
+    }
     return;
   }
   validateDirectTransport(errors, label, contract.transport, kind === "image" || kind === "video", kind === "balance" ? balanceApiOrigin : directApiOrigin);

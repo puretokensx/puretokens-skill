@@ -12,7 +12,7 @@ description: 查询当前 Pure Tokens 连接的图片／视频模型、参数、
 1. **按查询目标选择单次命令**（不串跑、不先做普通生成预检）：
    - 图片／视频能力与参数：`models --host <host>`（有筛选条件时传 `--request <UTF-8筛选JSON>`，调用一次 `GET https://api.puretokensx.com/v1/media/models`）。
    - 音频／Jev／向量／重排可见模型：`models --host <host> --request <含 kind=audio|evaluation|embedding|rerank 的筛选JSON>`（调用一次 `GET /v1/models` 并与本地审核 ID 取交集）。
-   - 精确型号所属线上分组：读 [线上分组指引](references/model-groups.md)，调用匿名 `model-groups`（不读凭据）。
+   - 精确型号所属线上分组：读 [线上分组指引](references/model-groups.md)，调用匿名 `models --groups`（或 `model-groups`，不读凭据）。
 2. **只报返回事实**：按实际返回的精确 ID、capabilities、参数与条件限制展示，缺失写“目录未声明”，清理临时筛选文件；选型比较按需读 [选型指南](references/selection-guide.md)。
 
 

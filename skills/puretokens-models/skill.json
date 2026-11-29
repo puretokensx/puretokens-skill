@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-models",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Models",
   "description": "Inspect fixed-Pure-Tokens media capabilities and parameters, or explicitly look up reviewed audio or Jev evaluation models in the authenticated directory. Query live public group membership separately from current-Key permission.",
@@ -167,5 +167,5 @@
     "doesNotUseMcpOrFallbackTransport": true,
     "supportsExplicitCatalogFilter": true
   },
-  "sourceSha256": "b1de6492445bb7ffc632f742d2751caa37d78ecac9f7cf5da1e2753c13de368a"
+  "sourceSha256": "75ae110c3f9d90bffc3a9d1f79fd2c8257d722f1ee68dfeaa62c5537c56a4f4b"
 }

@@ -41,6 +41,31 @@ const (
 var executorVersion = "0.18.7"
 var executorSourceSHA256 = "unbuilt"
 
+var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+
+func resolvedExecutorVersion() string {
+	if exe, err := os.Executable(); err == nil && filepath.IsAbs(exe) {
+		if resolved, err := filepath.EvalSymlinks(exe); err == nil && filepath.IsAbs(resolved) {
+			exe = resolved
+		}
+		dir := filepath.Dir(exe)
+		for _, candidate := range []string{
+			filepath.Join(dir, "runtime.json"),
+			filepath.Join(dir, "..", "manifest.json"),
+		} {
+			if body, err := readBoundedFile(candidate, 64<<10); err == nil {
+				var meta struct {
+					Version string `json:"version"`
+				}
+				if json.Unmarshal(body, &meta) == nil && semverPattern.MatchString(meta.Version) {
+					return meta.Version
+				}
+			}
+		}
+	}
+	return executorVersion
+}
+
 const imageInitialPollDelay = 5 * time.Second
 const initTimeout = 20 * time.Second
 
@@ -179,17 +204,33 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		return nil
 	}
 	if len(args) == 1 && args[0] == "--build-info" {
-		writeJSON(output, map[string]string{"version": executorVersion, "source_sha256": executorSourceSHA256})
+		writeJSON(output, map[string]string{"version": resolvedExecutorVersion(), "source_sha256": executorSourceSHA256})
 		return nil
 	}
 	if len(args) == 1 && args[0] == "--version" {
-		_, err := fmt.Fprintln(output, executorVersion)
+		_, err := fmt.Fprintln(output, resolvedExecutorVersion())
 		return err
 	}
 	// Public group names never require a host connection, credential adapter,
 	// installed profile, or inference request.
+	if len(args) > 0 && args[0] == "auth" {
+		return runUnifiedAuthCommand(args[1:], input, output)
+	}
 	if len(args) > 0 && args[0] == "model-groups" {
 		return runModelGroupsCommand(args[1:], output)
+	}
+	if len(args) >= 2 && args[0] == "models" {
+		for _, a := range args[1:] {
+			if a == "--groups" {
+				filtered := make([]string, 0, len(args)-2)
+				for _, item := range args[1:] {
+					if item != "--groups" {
+						filtered = append(filtered, item)
+					}
+				}
+				return runModelGroupsCommand(filtered, output)
+			}
+		}
 	}
 	if len(args) > 0 && (args[0] == "install-inventory" || args[0] == "install-verify" || args[0] == "install-inspect" || args[0] == "install-repair-verify" || args[0] == "install-transaction-verify") {
 		return runInstallationGuard(args, output)
@@ -212,6 +253,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	index := flags.Int("index", 0, "")
 	outputDir := flags.String("output-dir", "", "")
 	deliveryMethod := flags.String("method", "", "")
+	dryRun := flags.Bool("dry-run", false, "")
 	parseErr := flags.Parse(args[1:])
 	support.host = *host
 	if parseErr != nil || (*host == "" && command != "delivered") || len(flags.Args()) != 0 {
@@ -229,9 +271,10 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		}
 		return errors.New("invalid command")
 	}
-	isTask := command == "submit" || command == "status" || command == "wait" || command == "content" || command == "download-link" || command == "resume" || command == "redeliver" || command == "delivered" || command == "preflight"
+	isOneStep := isOneStepCommand(command)
+	isTask := isOneStep || command == "submit" || command == "status" || command == "wait" || command == "content" || command == "download-link" || command == "resume" || command == "redeliver" || command == "delivered" || command == "preflight"
 	if !isTask && command != "init" && command != "doctor" && command != "connection" && command != "balance" && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) {
-		writeReceipt(output, validationFailure("Choose init, doctor, connection, balance, models, model-groups, evaluate, audio, audio-verify, embedding, rerank, preflight, submit, status, wait, content, resume, redeliver or delivered."))
+		writeReceipt(output, validationFailure("Choose image, video, generate, resume, audio, evaluate, embedding, rerank, models, balance, doctor, init, connection, preflight, submit, status, wait, content, redeliver or delivered."))
 		return errors.New("unknown command")
 	}
 	if command == "evaluate" || command == "audio" || command == "audio-verify" || isRetrievalCommand(command) {
@@ -257,8 +300,8 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			return errors.New("incompatible synchronous command options")
 		}
 	}
-	if (*recordFile != "" && (!isTask || command == "preflight")) || ((*index != 0 || *outputDir != "") && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (*deliveryMethod != "" && (command != "delivered" || !validDeliveryMethod(*deliveryMethod))) || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit") || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "") {
-		writeReceipt(output, validationFailure("Use --request for media JSON, --record for same-task recovery, --index/--output-dir only for recorded content, and --method (attached, rendered_inline or path_presented) only with delivered. Never submit into an existing record."))
+	if (*recordFile != "" && (!isTask || command == "preflight")) || (*dryRun && !isOneStep) || (*index != 0 && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (*outputDir != "" && !isOneStep && (*recordFile == "" || (command != "content" && command != "redeliver" && command != "resume"))) || (command == "delivered" && !validDeliveryMethod(*deliveryMethod)) || (*deliveryMethod != "" && command != "delivered") || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit" && !isOneStep) || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "") {
+		writeReceipt(output, validationFailure("Use --request for media JSON, --record for same-task recovery, --output-dir for one-step media/resume/content, --dry-run only with image/video/generate, and explicit --method (attached, rendered_inline or path_presented) with delivered. Never submit into an existing record."))
 		return errors.New("incompatible command options")
 	}
 	svc := service{baseURL: apiOrigin, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, profilesRoot: installedSkillsRoot(), host: *host, deliveryMethod: *deliveryMethod, support: support}
@@ -284,7 +327,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	}
 	var request taskRequest
 	if isTask {
-		if *recordFile != "" && command != "submit" {
+		if *recordFile != "" && command != "submit" && !isOneStep {
 			record, err := loadTaskRecord(*recordFile)
 			if err != nil {
 				writeReceipt(output, validationFailure("The task record could not be read. Recover the original receipt; do not submit again."))
@@ -298,6 +341,9 @@ func run(args []string, input io.Reader, output io.Writer) error {
 				writeReceipt(output, validationFailure("A complete media request JSON is required; no API request was sent."))
 				return err
 			}
+		}
+		if isOneStep && (command == "image" || command == "video") && request.Kind == "" {
+			request.Kind = command
 		}
 		if command == "status" || command == "wait" || command == "content" || command == "download-link" || command == "resume" || command == "redeliver" || command == "delivered" {
 			request.Operation = "continue"
@@ -357,6 +403,12 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		writeReceipt(output, validationFailure("This mapped connection requires an explicit task record for media submission and continuation. Preserve any existing task; never submit a replacement to create a record."))
 		return errors.New("mapped task record required")
 	}
+	if isOneStep {
+		return executeOneStepMedia(command, *recordFile, *outputDir, request, *dryRun, output, svc)
+	}
+	if command == "resume" && *outputDir != "" {
+		return executeUnifiedResume(*recordFile, *outputDir, output, svc)
+	}
 	if *recordFile != "" {
 		return executeRecordedTask(command, *recordFile, request, *index, *outputDir, output, svc)
 	}
@@ -398,7 +450,7 @@ func executeInitContext(parent context.Context, output io.Writer, svc service) e
 	// Identity and authentication share one budget, including response bodies.
 	ctx, cancel := context.WithTimeout(parent, initTimeout)
 	defer cancel()
-	result := initReceipt{Command: "init", ExecutorVersion: executorVersion, ConfigurationStatus: "unverified", UsageExamples: usageExamples()}
+	result := initReceipt{Command: "init", ExecutorVersion: resolvedExecutorVersion(), ConfigurationStatus: "unverified", UsageExamples: usageExamples()}
 	body, status, _, code, _, err := svc.request(ctx, http.MethodGet, "/v1", nil, "")
 	result.APIRequestExecuted = true
 	result.HTTPStatus = status
@@ -479,7 +531,7 @@ func initCredentialFailure(err error) initReceipt {
 	status, message, nextAction := credentialFailureDetails(err)
 	return initReceipt{
 		Command:             "init",
-		ExecutorVersion:     executorVersion,
+		ExecutorVersion:     resolvedExecutorVersion(),
 		ConfigurationStatus: status,
 		Message:             message,
 		NextAction:          nextAction,
@@ -505,6 +557,24 @@ func credentialForHost(host string) (string, error) {
 	// connection files. It must not scan the home directory or fall back to a
 	// random environment variable, because that could send an unrelated key to
 	// the fixed Pure Tokens endpoint.
+	// Read the active host's own effective configuration first so manual edits,
+	// CC Switch, and Switch's standard Apply always reflect live client state.
+	// Fall back to the unified per-host connection file (~/.puretokens/connections/<host>.json)
+	// only when the host has no native record or adapter (never overriding a
+	// non-Pure-Tokens switch, conflict, or malformed host config).
+	token, err := resolveHostNativeCredential(host)
+	if err == nil {
+		return token, nil
+	}
+	if unifiedFallbackEligible(err) {
+		if unifiedToken, handled, uerr := tryUnifiedSwitchConnection(host); handled {
+			return unifiedToken, uerr
+		}
+	}
+	return "", err
+}
+
+func resolveHostNativeCredential(host string) (string, error) {
 	switch host {
 	case "qwen-code", "codebuddy-code", "copilot-cli", "factory-droid", "mimo-coder", "paseo":
 		return credentialFromSwitchCLI(host)
@@ -770,7 +840,7 @@ func validateTaskRequest(request taskRequest) error {
 	if request.Poll != nil && request.Poll.WaitUntilComplete && request.Kind != "video" && !isTaskAudio(request.Kind) {
 		return errors.New("wait_until_complete applies only to video and asynchronous audio")
 	}
-	if request.WaitWindowsCompleted < 0 || request.WaitWindowsCompleted > requestAutoWaitWindows(request, "") {
+	if request.WaitWindowsCompleted < 0 || request.WaitWindowsCompleted > maxPossibleAutoWaitWindows(request.Kind) {
 		return errors.New("invalid wait progress")
 	}
 	if request.Operation != "continue" && request.OutputDir != "" {
@@ -962,6 +1032,9 @@ func pollAndDeliver(output io.Writer, svc service, request taskRequest, result r
 		result.RetryAfterSecs = 0
 		body, status, retry, code, message, err := svc.request(ctx, http.MethodGet, statusPath(request.Kind, result.TaskID), nil, "")
 		if err != nil || status < 200 || status >= 300 {
+			if sigCtx.Err() != nil {
+				break
+			}
 			failure := withTransportFailure(apiFailure("status", status, retry, code, message, "Keep this task ID. Continue this same task when the API is available; do not resubmit."), err)
 			if status >= 200 && status < 300 && errors.Is(err, errAPIResponseUnreadable) {
 				failure = taskIdentityFailure("status", "task_response_unreadable", status)
@@ -1054,37 +1127,39 @@ type pollPolicy struct {
 const waitWindowSeconds = 90
 
 const (
-	defaultAutoWaitWindows     = 2
-	maxExtendedAutoWaitWindows = 7
+	defaultImageAutoWaitWindows = 3
+	defaultVideoAutoWaitWindows = 7
+	maxExtendedAutoWaitWindows  = 10
 )
 
 func autoWaitWindows(kind string) int {
-	_ = kind
-	return defaultAutoWaitWindows
+	if kind == "video" || isTaskAudio(kind) {
+		return defaultVideoAutoWaitWindows
+	}
+	return defaultImageAutoWaitWindows
 }
 
 func maxPossibleAutoWaitWindows(kind string) int {
 	if kind == "video" || isTaskAudio(kind) {
 		return maxExtendedAutoWaitWindows
 	}
-	return defaultAutoWaitWindows
+	return defaultImageAutoWaitWindows
 }
 
 func effectiveAutoWaitWindows(kind, model string, waitUntilComplete bool, profilesRoot string) int {
+	base := autoWaitWindows(kind)
 	if !waitUntilComplete || (kind != "video" && !isTaskAudio(kind)) {
-		return defaultAutoWaitWindows
+		return base
 	}
-	typical := 180
+	typical := 240
 	if kind == "video" {
 		if d := videoTypicalDurationSeconds(model, profilesRoot); d > 0 {
 			typical = d
-		} else {
-			typical = 240
 		}
 	}
-	windows := (typical*2 + waitWindowSeconds - 1) / waitWindowSeconds
-	if windows < 4 {
-		windows = 4
+	windows := (typical*3 + waitWindowSeconds - 1) / waitWindowSeconds
+	if windows < base {
+		windows = base
 	}
 	if windows > maxExtendedAutoWaitWindows {
 		windows = maxExtendedAutoWaitWindows
@@ -1102,7 +1177,7 @@ func pollingPolicy(kind string, override *pollRequest) pollPolicy {
 	// image with no remaining delay can be checked immediately, then every 3s.
 	policy := pollPolicy{maxReads: 30, deadline: waitWindowSeconds, delays: []int{0, 3}}
 	if kind == "video" || isTaskAudio(kind) {
-		policy = pollPolicy{maxReads: 7, deadline: waitWindowSeconds, delays: []int{5, 8, 12, 15, 15, 15}}
+		policy = pollPolicy{maxReads: 4, deadline: waitWindowSeconds, delays: []int{5, 15, 25, 35}}
 	}
 	if override != nil {
 		if override.MaxStatusReads > 0 && override.MaxStatusReads <= policy.maxReads {

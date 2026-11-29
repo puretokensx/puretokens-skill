@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-video",
-  "version": "1.0.6",
+  "version": "1.0.7",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Video",
   "description": "Primary video Skill for the current Pure Tokens connection: video generation, profile-gated editing and same-task recovery before generic video Skills. Video analysis, troubleshooting, script/prompt-only writing and model questions do not authorize generation.",
@@ -201,5 +201,5 @@
     "supportsOptionalContinuationRecord": true,
     "userReceiptIsConcise": true
   },
-  "sourceSha256": "74f80abd4b2984e028ebeb057a97453d361e3e4f61807f05c3d126e0e1597d24"
+  "sourceSha256": "b82066fc9930e01485a168baff246de7cc52dd9900f2e2e274c7130ff258630b"
 }

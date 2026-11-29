@@ -219,7 +219,7 @@ func credentialFromOctopDatabase(path string) (string, error) {
 		return "", clientFormatFailure()
 	}
 	after, err := checkOctopDatabasePath(path)
-	if err != nil || !os.SameFile(before, after) {
+	if err != nil || !os.SameFile(before, after) || snap.verifyStable() != nil {
 		clearString(&selectedToken)
 		return "", clientFormatFailure()
 	}

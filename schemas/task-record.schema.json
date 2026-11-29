@@ -234,8 +234,8 @@
     "wait_windows_completed": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 7,
-      "description": "Saturated count of completed 90-second foreground wait windows. Preserve across continuation; default conservative cap is 2 windows, up to 7 when wait_until_complete is set."
+      "maximum": 10,
+      "description": "Saturated count of completed 90-second foreground wait windows. Preserve across continuation; default cap is 3 for image and 7 for video/async-audio, up to 10 when wait_until_complete is set."
     },
     "wait_until_complete": {
       "type": "boolean"
@@ -323,7 +323,7 @@
   "allOf": [
     {
       "if": {"required": ["kind"], "properties": {"kind": {"const": "image"}}},
-      "then": {"properties": {"wait_windows_completed": {"maximum": 2}, "wait_until_complete": {"const": false}}}
+      "then": {"properties": {"wait_windows_completed": {"maximum": 3}, "wait_until_complete": {"const": false}}}
     },
     {
       "if": {

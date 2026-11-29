@@ -2,8 +2,8 @@
   "$schema": "https://puretokensx.com/schemas/model-index.schema.json",
   "schemaVersion": 1,
   "capability": "video",
-  "catalogUpdatedAt": "2026-11-17",
-  "catalogCapturedAt": "2026-11-17T09:08:37.678Z",
+  "catalogUpdatedAt": "2026-12-03",
+  "catalogCapturedAt": "2026-12-03T02:33:44.074Z",
   "defaultModel": "MiniMax-H3",
   "models": [
     {
@@ -47,6 +47,11 @@
       "id": "kling-video-v4",
       "aliases": [],
       "profile": "profiles/kling-video-v4.json"
+    },
+    {
+      "id": "magi-2",
+      "aliases": [],
+      "profile": "profiles/magi-2.json"
     },
     {
       "id": "MiniMax-H3",

@@ -11,8 +11,29 @@ import { promisify } from "node:util";
 import { createAcceptanceEvidence } from "./prepare-host-acceptance.mjs";
 import { acceptanceCases, validateAcceptanceMeasurements, validateHostAcceptance } from "./validate-host-acceptance.mjs";
 
-const execFile = promisify(execFileCallback);
+function defaultRunner(command, args, options = {}) {
+  return new Promise((resolve, reject) => {
+    const child = execFileCallback(
+      command,
+      args,
+      { maxBuffer: 8 * 1024 * 1024, ...options },
+      (error, stdout, stderr) => {
+        if (error) reject(error);
+        else resolve({ stdout, stderr });
+      }
+    );
+    child.stdin?.end();
+  });
+}
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+
+export const FLAGSHIP_HOSTS = [
+  "codex",
+  "claude-desktop",
+  "deepseek-harness",
+  "zcode",
+  "opencode"
+];
 
 export const HEADLESS_HOST_DRIVERS = {
   "claude-code": {
@@ -119,7 +140,7 @@ export async function runHostSmoke({
   recordAcceptance = false,
   evidenceOutput,
   artifactRelativePath,
-  runner = execFile,
+  runner = defaultRunner,
   checkedAt = new Date().toISOString().slice(0, 10)
 }) {
   const plan = buildSmokePlan({ host, allowReadonlyAPI, allowPaidMedia, confirmBillable });
@@ -287,7 +308,7 @@ async function main() {
     if (arg === "--allow-paid-media") { allowPaidMedia = true; continue; }
     if (arg === "--confirm-billable") { confirmBillable = true; continue; }
     if (arg === "--record-acceptance") { recordAcceptance = true; continue; }
-    throw new Error("Usage: node scripts/host-smoke-test.mjs --host <claude-code|codex|gemini-cli|opencode> [--output file.json] [--allow-readonly-api] [--allow-paid-media --confirm-billable] [--record-acceptance]");
+    throw new Error("Usage: node scripts/run-host-smoke.mjs --host <claude-code|codex|gemini-cli|opencode> [--output file.json] [--allow-readonly-api] [--allow-paid-media --confirm-billable] [--record-acceptance]");
   }
   if (!host) throw new Error("--host is required.");
   const evidence = await runHostSmoke({ host, allowReadonlyAPI, allowPaidMedia, confirmBillable, recordAcceptance, evidenceOutput: evidenceOutput || undefined });

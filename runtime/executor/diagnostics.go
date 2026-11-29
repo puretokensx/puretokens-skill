@@ -226,7 +226,7 @@ func collectDoctorLocal(svc service, host string) doctorReceipt {
 
 func collectDoctorAt(loadedRoot, host, home string, getenv func(string) string) doctorReceipt {
 	result := doctorReceipt{
-		Command: "doctor", Host: host, ExecutorVersion: executorVersion,
+		Command: "doctor", Host: host, ExecutorVersion: resolvedExecutorVersion(),
 		Local: doctorLocalResult{
 			Status: "unavailable", Installations: []doctorInstallation{},
 			DuplicateSkills: []string{}, ChecksumStatus: "unverified",
@@ -391,7 +391,7 @@ func doctorValidVersion(version string) bool {
 }
 
 func doctorVersionStatus(version string) string {
-	if version == executorVersion {
+	if version == resolvedExecutorVersion() {
 		return "installed"
 	}
 	return "version_mismatch"

@@ -1,0 +1,768 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puretokensx.com/schemas/switch-manifest-v1.schema.json",
+  "title": "Pure Tokens Switch Project Manifest (v2.0 / v1.0)",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "import_mode",
+    "project",
+    "assets",
+    "episodes"
+  ],
+  "properties": {
+    "schema_version": {
+      "type": "string",
+      "enum": [
+        "2.0",
+        "1.0"
+      ]
+    },
+    "import_mode": {
+      "type": "string",
+      "enum": [
+        "create",
+        "merge"
+      ]
+    },
+    "project": {
+      "type": "object",
+      "required": [
+        "name",
+        "type",
+        "aspect_ratio",
+        "style"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "mv",
+            "music_video",
+            "comic_drama",
+            "drama",
+            "short_film",
+            "canvas",
+            "freeform",
+            "commercial",
+            "ad",
+            "explainer"
+          ]
+        },
+        "creation_mode": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "drama",
+            "mv",
+            "canvas",
+            "commercial",
+            "explainer",
+            null
+          ]
+        },
+        "aspect_ratio": {
+          "type": "string",
+          "enum": [
+            "16:9",
+            "9:16",
+            "3:4",
+            "4:3",
+            "1:1",
+            "2.35:1"
+          ]
+        },
+        "resolution": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "720p",
+            "1080p",
+            "2K",
+            "4K",
+            null
+          ]
+        },
+        "style": {
+          "type": "object",
+          "required": [
+            "mode",
+            "name",
+            "prompt"
+          ],
+          "properties": {
+            "mode": {
+              "type": "string",
+              "enum": [
+                "preset",
+                "custom"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "ref_image": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "prompt": {
+              "type": "string",
+              "minLength": 1
+            },
+            "negative_prompt": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        },
+        "default_models": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "image": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "image_group": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "video": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "video_group": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "tts": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "assets": {
+      "type": "object",
+      "properties": {
+        "characters": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "status",
+              "variants"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "to_generate"
+                ]
+              },
+              "description": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "voice_id": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "voice_style": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "variants": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "object",
+                  "required": [
+                    "variant_id",
+                    "label",
+                    "status"
+                  ],
+                  "properties": {
+                    "variant_id": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "status": {
+                      "type": "string",
+                      "enum": [
+                        "ready",
+                        "to_generate"
+                      ]
+                    },
+                    "file": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "face_ref_file": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "aspect_ratio": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    },
+                    "ref_asset_ids": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "gen_prompt": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "scenes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mediaAsset"
+          }
+        },
+        "props": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mediaAsset"
+          }
+        },
+        "keyframes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/mediaAsset"
+          }
+        },
+        "audio": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "id",
+              "name",
+              "role",
+              "status"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "name": {
+                "type": "string"
+              },
+              "role": {
+                "type": "string",
+                "enum": [
+                  "main_music",
+                  "bgm",
+                  "sfx",
+                  "voiceover"
+                ]
+              },
+              "status": {
+                "type": "string",
+                "enum": [
+                  "ready",
+                  "to_generate"
+                ]
+              },
+              "file": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "duration_sec": {
+                "type": [
+                  "number",
+                  "null"
+                ],
+                "exclusiveMinimum": 0
+              },
+              "gen_prompt": {
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    "episodes": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "episode_id",
+          "title",
+          "shots"
+        ],
+        "properties": {
+          "episode_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          },
+          "main_audio_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "export_settings": {
+            "oneOf": [
+              {
+                "$ref": "#/$defs/exportSettings"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "shots": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "shot_id",
+                "title",
+                "duration_sec",
+                "visual_prompt"
+              ],
+              "properties": {
+                "shot_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "section": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "title": {
+                  "type": "string"
+                },
+                "mood": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "start_sec": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "end_sec": {
+                  "type": [
+                    "number",
+                    "null"
+                  ],
+                  "minimum": 0
+                },
+                "duration_sec": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "gen_duration_sec": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ],
+                  "minimum": 1,
+                  "maximum": 600
+                },
+                "video_mode": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "firstFrame",
+                    "allReference",
+                    "all_reference",
+                    null
+                  ]
+                },
+                "video_model": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "video_group": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "scene_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "character_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "prop_refs": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "start_keyframe_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "end_keyframe_id": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "camera": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "visual_prompt": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "video_motion_prompt": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "sfx_prompts": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  }
+                },
+                "transition_out": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "cut",
+                    "crossfade",
+                    "fade_black",
+                    "flash_white",
+                    null
+                  ]
+                },
+                "lip_sync": {
+                  "type": "boolean"
+                },
+                "dialogue_or_lyric": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "type",
+                      "text"
+                    ],
+                    "properties": {
+                      "speaker_id": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "type": {
+                        "type": "string",
+                        "enum": [
+                          "lyric",
+                          "dialogue",
+                          "narration"
+                        ]
+                      },
+                      "start_sec": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "end_sec": {
+                        "type": [
+                          "number",
+                          "null"
+                        ],
+                        "minimum": 0
+                      },
+                      "text": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "audio_file": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                },
+                "impact_words": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/impactWord"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "exportSettings": {
+      "type": "object",
+      "properties": {
+        "burn_subtitles": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "beat_lock_mode": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "short_clip_strategy": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "freeze_tail",
+            "speed_fit",
+            "slow_fit",
+            null
+          ]
+        },
+        "subtitle_preset": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "drama",
+            "mv_lyrics",
+            null
+          ]
+        },
+        "outro_title_overlay": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "outro_title_text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "impact_words_enabled": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      }
+    },
+    "mediaAsset": {
+      "type": "object",
+      "required": [
+        "id",
+        "name",
+        "status"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "ready",
+            "to_generate"
+          ]
+        },
+        "file": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "aspect_ratio": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "description": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "ref_asset_ids": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "gen_prompt": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "impactWord": {
+      "type": "object",
+      "required": [
+        "text",
+        "start_sec",
+        "end_sec"
+      ],
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "start_sec": {
+          "type": "number",
+          "minimum": 0
+        },
+        "end_sec": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "style": {
+          "type": "string",
+          "enum": [
+            "command",
+            "echo_left",
+            "echo_right",
+            "slam_red",
+            "gold_her",
+            "quiet_outro"
+          ],
+          "default": "command"
+        },
+        "position": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "enum": [
+            "center",
+            "left",
+            "right",
+            "top",
+            "bottom",
+            null
+          ]
+        }
+      }
+    }
+  }
+}

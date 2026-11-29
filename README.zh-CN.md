@@ -6,7 +6,7 @@
 
 用于检查 Pure Tokens 连接、余额与模型目录，生成图片、视频和音频，用 Jev 评估文本，以及生成文本向量和相关性重排的官方 Skills。
 
-安装器解析已发布的稳定版本清单并校验摘要，按当前系统同步十个自包含 Skill 与单个零 C 依赖的原生执行器（`puretokens-api`）。执行器哈希未变化时，更新仅下载轻量 `skills.zip` 指令包；固定版本资产在网络超时或连接中断时支持经 GitHub SHA-256 严格校验的官方镜像单次兜底。客户端连接与会话要求见 `references/switch-skill-compatibility.md`。
+安装器解析已发布的稳定版本清单并校验摘要，按当前系统同步十一个自包含 Skill 与单个零 C 依赖的原生执行器（`puretokens-api`）。发布版本号由同级 `runtime.json` 动态读取而不编入二进制，仅更新 Skill 指令或模型配置时，执行器哈希保持不变并只下载约 794 KB 的轻量 `skills.zip`。当前重点聚焦五个主力客户端——**ChatGPT（`codex`）**、**Claude Desktop（`claude-desktop`）**、**DeepSeek Harness（`deepseek-harness`）**、**ZCode（`zcode`）**与 **OpenCode（`opencode`）**，其余已注册客户端保持通用规则支持。连接与会话要求见 `references/unified-connection-contract.md` 与 `references/switch-skill-compatibility.md`。
 
 ## 让 Agent 安装
 
@@ -38,7 +38,7 @@ From the stable API below, select puretokens-skill-fetch.sh or puretokens-skill-
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
 ```
 
-首次下载使用 GitHub 官方匿名 Releases API，选择唯一同名已上传稳定资产，校验固定仓库资产 url、size 和 SHA-256 digest 后本地执行。详见[官方发布下载](skills/puretokens-update/references/release-download.md)，不需要 GitHub Token。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。不把远程响应管道进 shell，不回退 `main`、源码归档或未校验镜像。fetch 仅从 GitHub 获取 `release-manifest.json` 作为唯一信任根，可复用本次 bootstrap 已验证的发布元数据，502／503／504 官方 API 备用下载通过后沿用该路线；对已固定版本的资产，仅在 `timeout`、`dns_failure` 或 `connection_failure` 时允许尝试一次清单声明的官方镜像 `https://console.puretokensx.com/releases/puretokens-skill`，且仍强制比对 GitHub SHA-256 摘要。权限、TLS、4xx／429 与校验失败一律停止。
+首次下载使用 GitHub 官方匿名 Releases API，选择唯一同名已上传稳定资产，校验固定仓库资产 url、size 和 SHA-256 digest 后本地执行。详见[官方发布下载](skills/puretokens-update/references/release-download.md)，不需要 GitHub Token。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。不把远程响应管道进 shell，不回退 `main`、源码归档或未校验镜像。fetch 仅从 GitHub 获取 `release-manifest.json` 作为唯一信任根，可复用本次 bootstrap 已验证的发布元数据，502／503／504 官方 API 备用下载通过后沿用该路线。权限、TLS、4xx／429 与校验失败一律停止。
 
 尚无已确认的宿主／目标时可省略这些参数。fetch 最多检查八层直接启动进程，仅看进程名和父 PID；明确的原生 `codex`、`opencode` 可选中对应宿主。Node、Electron／VS Code、无法区分的 Claude 等未知启动器会中止识别。`detect-host` 是离线只读诊断，不是生成预检。识别不明会在下载发布包或写入安装前返回 `current_host_unconfirmed`；只询问缺失客户端，再带 `--host`／`-Host` 执行一次。旧 fetch 版本也可能要求显式选择。沿用已确认宿主及自定义目标，Octop 必须指定工作区目标。识别成功不证明凭据、API 支持、当前聊天模型或附件交付。
 
@@ -62,12 +62,13 @@ https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
 | `puretokens-embedding` | 将明确提供的文本生成向量，保存为新的 JSONL 文件。 |
 | `puretokens-rerank` | 对查询与候选文本做相关性重排，保存带原始编号与分值的新 JSON 文件。 |
 | `puretokens-update` | 本地产品介绍与入门、使用帮助、连接验证和安全同步官方 Skills。 |
+| `puretokens-switch-pack` | 按 Pure Tokens Switch（AI 漫剧）v1.0 开放项目包规范创作与打包（`mv`／`comic_drama`／`short_film`／`merge` 及 `.swpkg`，零 Python 依赖）。 |
 
 ## 直连 API 的工作方式
 
 媒体 Skill 始终请求 `https://api.puretokensx.com` 下的完整固定 URL：生图使用 `/v1/images/generations`，生视频使用 `/v1/videos`。不会将媒体请求发给任意用户配置的 Base URL、MCP、本地代理、sidecar 或第二个 endpoint。
 
-每次请求由随 Skill 安装的单文件原生执行器完成。它只在调用期间运行，直连固定 API 后立即退出；不会启动端口、后台服务、代理、sidecar 或桌面自动化。执行器只读取受支持宿主在其已知配置路径中写入的当前有效连接，先验证该连接指向 Pure Tokens，再仅在内存中使用一把匹配 Key 请求固定 API。Pure Tokens Switch、CC Switch 或手工配置采用 `references/credential-adapters.md` 列出的格式时可使用这些适配器；没有写入这些记录的项目／会话覆盖尚未验证。Skill 和用户都不传递 Key 或 Base URL。不会扫描 Home、检查 provider 标签、索取、展示、保存、记录或报告 API Key、Base URL 或宿主配置。
+每次请求由随 Skill 安装的单文件原生执行器完成。它只在调用期间运行，直连固定 API 后立即退出；不会启动端口、后台服务、代理、sidecar 或桌面自动化。执行器只读取受支持宿主在其已知配置路径中写入的当前有效连接，先验证该连接指向 Pure Tokens，再仅在内存中使用一把匹配 Key 请求固定 API。Pure Tokens Switch、CC Switch 和手动配置均优先直接读取各宿主当前生效的配置文件（`references/credential-adapters.md`）；当宿主没有可直接读取的原生配置或专属适配器时，再回退读取 `~/.puretokens/connections/<host>.json`（可由 Switch Apply 写入，也可由用户自己在本地终端通过 `puretokens-api auth set|clear|status --host <host>` 从 stdin 创建／清理，绝不经由 Agent 或命令行参数传递 Key，详见 `references/unified-connection-contract.md`）；没有写入这些记录的项目／会话覆盖尚未验证。Skill 和用户都不传递 Key 或 Base URL。不会扫描 Home、检查 provider 标签、索取、展示、保存、记录或报告 API Key、Base URL 或宿主配置。
 
 生成图片和视频不需要 Node、npm、Python、Go、Pure Tokens Desktop、MCP 或上传中转。安装器会校验并放置当前平台的原生执行器；它负责固定请求、multipart 附件、同任务轮询和有边界的原生媒体字节交付。只有确认 POST 尚未开始时发生的校验或附件准备失败，才能说明未提交任务；POST 可能已开始后遇到网络或响应读取失败，结果仍是未知，Skill 会保留该状态且不自动重提。
 
@@ -191,7 +192,7 @@ Claude Desktop 请选择本地 Code 会话并使用宿主 ID `claude-desktop`；
 
 普通生成使用默认模型或精确 ID 时只读选中 profile；需要选择模型或解析别名时才读小型索引。不加载全部模型，也不在每次提交前查实时目录。`puretokens-image` 默认使用 `gpt-image-2.6`；`puretokens-video` 默认使用 `MiniMax-H3`。新 H3 参考输入只支持公开 HTTPS URL，不支持本地 multipart 附件，不可静默换模型或上传托管。用户明确指定模型时优先使用指定值；已有任务保留原模型。只有用户明确查询当前模型、请求选中 profile 没有的参数/媒体操作，或需要诊断模型/参数/capability 拒绝时，才读取实时目录。
 
-单个 90 秒前台等待窗口结束表示任务仍在生成，不算失败（收到 `SIGINT`／`SIGTERM` 时也会干净释放锁且不消耗额外窗口）。默认自动交付最多连续执行两个前台窗口后暂停询问用户；当用户明确要求等待至生成完成（`poll.wait_until_complete=true`）时，视频与异步音频可按模型声明的 `typical_duration_seconds` 放宽至有界 4–7 个窗口。回执同时输出可直接复用的 `next_command` 与 `after_handoff_command`；错误、对账及延迟重试会停止自动续等。视频、多图和跨会话任务默认使用明确的工作区任务记录；交付失败时重交已验证文件，不重新提交或下载。
+单个 90 秒前台等待窗口结束表示任务仍在生成，不算失败（收到 `SIGINT`／`SIGTERM` 时干净释放锁且不消耗额外窗口）。默认自动续等预算按总时长保留：图片最多 3 个窗口（约 4.5 分钟），视频与异步音频最多 7 个窗口（约 10.5 分钟，每 90 秒窗口查 4 次）；当用户明确要求等待至生成完成（`poll.wait_until_complete=true`）时，视频与异步音频可放宽至最多 10 个窗口（约 15 分钟）。一步式命令（`image`／`video`／`generate` 加 `--output-dir`，支持 `--dry-run` 预检）在同一命令内完成「提交 → 落盘任务记录 → 90 秒等待 → 自动下载校验」，超时则用 `resume --record <文件> --output-dir <目录>` 续接。错误、对账及延迟重试会停止自动续等。
 
 生图和生视频都是异步任务。每个新请求最多一次 POST；得到顶层任务 ID 后，只轮询和获取同一个任务。若 POST 可能已开始但未取得任务 ID，提交结果即为未知：不会重复提交，也不会声称未扣费。多图按 `0..n-1` 顺序交付；视频仅在任务终态成功后交付。
 
@@ -202,7 +203,7 @@ Claude Desktop 请选择本地 Code 会话并使用宿主 ID `claude-desktop`；
 <!-- media-model-catalog:start -->
 ## 媒体模型清单
 
-已与基础模型目录同步：2026-11-17T09:08:37.678Z。
+已与基础模型目录同步：2026-12-03T02:33:44.074Z。
 
 这份清单用于安装后的模型选择，不是每次请求的认证检查。普通生成只读选中 profile；仅明确查询、profile 缺口或拒绝诊断时读取实时目录。经审查的本地兼容补充定义单独注明来源。
 
@@ -248,6 +249,7 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | `kling-video-v3-omni` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-v3-omni 生成一条短视频。` |
 | `kling-video-v3-turbo` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-v3-turbo 生成一条短视频。` |
 | `kling-video-v4` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-v4 生成一条短视频。` |
+| `magi-2` | Lib-TV | 仅精确 ID | 视频生成 | `用 magi-2 生成一条短视频。` |
 | `MiniMax-H3` | MiniMax | 仅精确 ID | 视频生成 | `用 MiniMax-H3 生成一条短视频。` |
 | `omni-flash` | Google | 仅精确 ID | 视频生成 | `用 omni-flash 生成一条短视频。` |
 | `seedance-2.0` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.0 生成一条视频。` |
@@ -309,7 +311,7 @@ PNG/JPEG 下载和复用会验证像素数据，解码上限为 33,554,432 像�
 
 ## 执行回执与验收
 
-异步执行链路为：`submit` → 立即返回任务 ID → 有界 90 秒 `wait`／`status` → 单索引 `content` 下载 → 宿主交付 → `delivered --method <attached|rendered_inline|path_presented>`。普通生成不增加余额、init 或目录预检。用有限的请求 JSON 文件输入，避免交互 stdin 一直等待；根据宿主是原生附件上传、内联渲染还是仅展示已校验本地路径诚实记录交付层级（`path_presented` 不冒充原生附件交付）。
+精简后的异步执行链路为：一步式 `image`／`video`（提交 → 落盘任务记录 → 有界 90 秒等待 → 自动下载校验原文件），耗时任务续接统一走 `resume --record <文件> --output-dir <目录>`；原有分步命令（`submit` → `wait`／`status` → `content` → `delivered --method <attached|rendered_inline|path_presented>`）保持兼容。普通生成不增加余额、init 或目录预检，且 `path_presented` 绝不冒充原生附件交付。
 
 余额与官方 CC Switch 使用同一个 API Key 查询接口：`GET https://console.puretokensx.com/api/product/console/api-keys/usage`，随后仅再读取一次公开 `/api/product/console/status` 获取 USD 换算比例，无需浏览器登录。不限额 Key 返回账户钱包余额，限额 Key 返回该 Key 的剩余额度；默认用一行金额说明查询范围，不含订阅套餐额度。不会把旧计费接口的占位值当余额。每次最多两次 GET、总计 30 秒，失败给出可操作的原因，不编造金额。
 

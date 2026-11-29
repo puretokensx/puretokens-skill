@@ -3,7 +3,7 @@
 
 set -eu
 
-current_skills="puretokens-balance puretokens-connection puretokens-models puretokens-image puretokens-video puretokens-audio puretokens-evaluate puretokens-embedding puretokens-rerank puretokens-update"
+current_skills="puretokens-balance puretokens-connection puretokens-models puretokens-image puretokens-video puretokens-audio puretokens-evaluate puretokens-embedding puretokens-rerank puretokens-update puretokens-switch-pack"
 stage=arguments
 installation_status=not_started
 installed_files_changed=false
@@ -444,7 +444,7 @@ restore_transaction() (
   recovery_stage=$2
   "$ownership_guard" install-transaction-verify --directory "$recovery_stage" --target-directory "$recovery_root" --source-directory "$source_root" || return 1
   while read -r action entry; do
-    case "$entry" in puretokens-balance|puretokens-connection|puretokens-models|puretokens-image|puretokens-video|puretokens-audio|puretokens-evaluate|puretokens-embedding|puretokens-rerank|puretokens-update|.puretokens-executor) ;; *) return 1 ;; esac
+    case "$entry" in puretokens-balance|puretokens-connection|puretokens-models|puretokens-image|puretokens-video|puretokens-audio|puretokens-evaluate|puretokens-embedding|puretokens-rerank|puretokens-update|puretokens-switch-pack|.puretokens-executor) ;; *) return 1 ;; esac
     case "$entry" in */*|*..*) return 1 ;; esac
     if [ "$action" = replace ] && [ -e "$recovery_stage/backup/$entry" ]; then
       if [ -e "$recovery_root/$entry" ] || [ -L "$recovery_root/$entry" ]; then

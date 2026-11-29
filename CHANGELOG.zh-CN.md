@@ -4,6 +4,16 @@
 
 # 更新日志
 
+## 1.0.7 - 2026-11-29
+
+- 新增官方 Skill `puretokens-switch-pack` 及零 Python 依赖的 Node 校验器（`schemas/switch-manifest-v1.schema.json`、`scripts/validate-switch-pack.mjs`），完整覆盖 Pure Tokens Switch（AI 漫剧）v2.0／v1.0 开放项目包规范（`mv`、`comic_drama`、`short_film`、`merge` 与 `.swpkg` 二次迭代闭环），100% 对齐 Rust 源码中的 `schema_version`（`2.0`/`1.0`）、300 节点／600 连线 DAG 上限、`project.creation_mode`、`default_models.{image_group,video_group}`、`episodes[].export_settings`、单镜 `mood`/`gen_duration_sec`/`video_mode`/`video_model`/`video_group`、`end_keyframe_id`、`transition_out`、`lip_sync` 与 `impact_words` 字段，并沉淀纯单镜、物理动作与肌肉状态、多跳 DAG 资产依赖与单屏单词跳字四条高质量创作铁律。
+
+- 新增一步式命令（`image`、`video`、`generate`，支持 `--output-dir` 与 `--dry-run`），单次调用完成「提交一次 → 原子落盘任务记录 → 90 秒有界等待 → 自动下载校验」；升级 `resume --output-dir` 统一收口续等、下载与本地校验，并支持 `models --groups`；原有分步命令保持兼容。
+- 用加固版纯 Go 只读 SQLite 3 + WAL 读取器（按页 `ReadAt`、按 key 跳过超大无关溢出页、拒绝活动 `-journal` 与 UTF-16、读后一致性校验）替代 C 转译 SQLite 依赖，执行器体积缩减约 32%（约 12 MB → 8 MB），平台安装包降至约 3.8–4.3 MB。
+- 将发布版本号与 Go 编译链接参数解耦（改为动态读取同级 `runtime.json`／`manifest.json`），使纯 Skill／模型配置更新时 `executorSha256` 真正不变，`update` 仅下载约 794 KB 的 `skills.zip`。
+- 前台等待窗口统一收敛至 90 秒并干净捕获 `SIGINT`／`SIGTERM`，同时按总时长保留默认自动续等预算（图片 3 窗口≈4.5 分钟；视频与异步音频 7 窗口≈10.5 分钟、每窗口 4 次查询；显式 `wait_until_complete=true` 最高 10 窗口），CLI `delivered` 强制显式传入 `--method <attached|rendered_inline|path_presented>`，回执输出可执行 `next_command`。
+- 新增统一宿主连接兜底契约与本地终端凭证管理（`references/unified-connection-contract.md`）：优先读取宿主自身当前生效配置（手改配置、CC Switch 与 Switch 常规模式始终优先、绝不被旧统一文件覆盖），无原生配置／适配器时回退读取 `~/.puretokens/connections/<host>.json`（Windows 为 `%LOCALAPPDATA%\puretokens\connections\<host>.json`），并支持用户在本机终端通过 `puretokens-api auth set|clear|status --host <host>`（仅 stdin、强制 `0600`）手动创建、查询或清理。注：Skill 1.0.7 执行器已具备读取与本地手动管理能力；当前 Switch 客户端仍保持写入各宿主原生配置及 Claude Desktop 的 `puretokens-skills-connection.json`，Switch 自动写入该统一连接文件将于后续 Switch 版本跟进。聚焦五个主力客户端（`codex`、`claude-desktop`、`deepseek-harness`、`zcode`、`opencode`）并新增 `npm run smoke:host` 无头真机冒烟脚本。
+
 ## 1.0.6 - 2026-11-17
 
 - 修复明确请求的 GPT 2.6 SVG 内嵌 PNG／JPEG 被误拒绝的问题；取回和本地恢复均保留原始字节，继续校验真实类型、完整解码、像素预算及 XML／CSS 安全边界。不将此修复当作其他图片下载停滞的根因。

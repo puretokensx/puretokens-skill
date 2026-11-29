@@ -10,10 +10,9 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 ## 标准主流程
 
 1. **绑定宿主与选 profile**：固定当前 `--host <id>`；默认 `gpt-image-2.6` 或用户精确 ID 只读 `references/profiles/<model>.json`（选型／别名才读 `references/model-index.json`）。
-2. **写请求并提交一次**：用宿主文件工具写 UTF-8 JSON（多图、跨会话或映射连接加 `--record <工作区新绝对路径>`），调用 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`）执行 `submit`，清理临时请求文件并先告知返回的 `task_id` 和状态。
-3. **独立等待**：按回执 `next_command`（无记录用 `next_request`）执行 `resume`／`wait`（每窗口最多 30 次／90 秒；命令工具支持超时参数时设 ≥150000ms）。
-4. **独立取回**：完成后执行 `content`（超时设 600000ms），一次取一个索引到现有绝对目录。
-5. **如实交接与记账**：按当前宿主可用方式交接原文件（附件 `attached`／内嵌 `rendered_inline`／路径 `path_presented`），实际交接后才执行 `delivered --record <文件> --index <索引> [--method <等级>]`。
+2. **一步生成并自动取回**：用宿主文件工具写 UTF-8 JSON，调用 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`）执行 `image --host <id> --request <文件> --output-dir <现有绝对目录>`（可选 `--record <路径>`、`--dry-run` 仅预检；命令超时设 ≥150000ms）。执行器会先提交一次并立刻落盘任务记录，在 90 秒窗口内等待并自动下载校验结果；清理临时请求文件。
+3. **如仍在生成则续接**：若回执 `next_step=wait`，按 `next_command` 执行 `resume --host <id> --record <记录> --output-dir <目录>`（默认最多 3 个 90 秒窗口；兼容旧分步 `submit`/`wait`/`content`）。
+4. **如实交接**：按当前宿主可用方式交接已校验原文件（原生附件 `attached`／对话内渲染 `rendered_inline`／已校验本地路径 `path_presented`）；授权产物交接后结束，不自动审美检查或再生成。使用分步流程时，实际交接后才显式带 `--method` 执行 `delivered`。
 
 
 ## 触发与意图
@@ -21,7 +20,7 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 <!-- generated:operations -->
 | 用户需求 | 命令与请求 | 返回方式 | 恢复与交付 |
 | --- | --- | --- | --- |
-| 图片生成／编辑 | `submit`；`kind=image` | 异步；先回执，再独立等待／下载 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
+| 图片生成／编辑 | `image`；`kind=image` | 异步；一步提交并有界等待90秒自动取回（兼容 `submit`） | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
 
 下载回执本身不等于交接；按当前宿主能力优先原生附件（`attached`）或对话内渲染（`rendered_inline`），无媒体输出工具的终端会话给出已校验绝对路径（`path_presented`）且不冒充附件；文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。
 <!-- /generated:operations -->
@@ -32,10 +31,10 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 
 ## 简单请求短路径
 
-- 模型、素材和用途明确的单次生成或编辑：「所选 profile → 请求文件 → submit」。除非用户要求计划或任务属于复杂多阶段工作，不创建或更新任务清单。
+- 模型、素材和用途明确的单次生成或编辑：「所选 profile → 请求文件 → `image --output-dir`」。除非用户要求计划或任务属于复杂多阶段工作，不创建或更新任务清单。
 - 必要且互不依赖的读取放在同一轮；已读且仍在有效上下文中的说明不重读。仅缺命令用法时才读 executor-usage，与 profile 同轮读取。
 - 直接使用宿主提供且执行器可访问的附件绝对路径，不为整理目录复制、重命名或改写原图；宿主必须先物化附件时才保存一份字节不变的文件，不绕过权限或改传输。
-- 收到回执后直接按 `next_step` 执行，不在 wait、content、deliver 之间插入任务清单或额外规划；先报告回执，检查结果和停止条件，不能把 submit、wait、content 合成一个命令。
+- 收到回执后直接按 `next_step` 执行，不在 wait、content、deliver 之间插入任务清单或额外规划；先报告回执，检查结果和停止条件。优先使用内置一步式 `image --output-dir`（内部先落盘记录再等待取回），切勿自行用 shell 串接 `submit && wait && content`。
 - `next_step` 不扩大授权；只取用户要求的索引，实际交接后停止，不补取其他未交付项。
 
 ## 执行边界与提交
@@ -52,9 +51,9 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 记录不含 prompt、凭据、参考 URL 或媒体字节；映射连接改变即停止远程续取。无记录续接保留 `next_request`（含 task_id、original_operation、model、确认数量、安全参数、retry_not_before、wait_windows_completed）。
 
 - **提交与修正**：提交一次，先告知返回的 task_id 和状态，再按 `next_step`／`next_command` 继续；回执缺失／无法解析即提交未知，清理临时请求后停止，不重提、不猜扣费。仅 `correct_request` + `not_submitted` + `media_request_invalid` 且无 task_id，按 `references/receipt-guide.md` 本地修正一次拼装，不要求用户编辑 JSON。
-- **窗口与停止**：`ok=true`、`wait_outcome=window_ended` 仍为生成中；仅 `next_step=wait` 可自动续接，累计两个窗口、retry_deferred 或 await_user 时暂停。取消、失败回执、网络超时、未知状态或对账均停止自动续接，不重置计数。
+- **窗口与停止**：`ok=true`、`wait_outcome=window_ended` 仍为生成中；仅 `next_step=wait` 可自动续接，默认累计 3 个 90 秒窗口（约 4.5 分钟）、retry_deferred 或 await_user 时暂停。取消、失败回执、网络超时、未知状态或对账均停止自动续接，不重置计数。
 - **取回与链接兜底**：按 0..n-1 逐索引取回并交接后再取下一个；超限或失败不自动重跑 content。仅 `next_step=download_link` 按 [用法](references/executor-usage.md) 单次取链接，`present_link` 展示有效期后停止，不访问、不算附件、不 delivered。
-- **交接与重交**：优先原生附件或内嵌展示，无媒体输出工具时按 `path_presented` 给出已校验本地路径（见 [客户端交付](references/host-delivery.md)），不用 URL／HTML／手写 SVG 替代；实际交接后才执行 `delivered`（可用 `after_handoff_command` 并按需加 `--method`）。明确重发用 `redeliver`，缺失或不满足原请求格式／完整性才按授权换目录取同索引，详情读 [续接与恢复](references/executor-usage.md#continuation-record)。
+- **交接与重交**：优先原生附件或内嵌展示，无媒体输出工具时按 `path_presented` 给出已校验本地路径（见 [客户端交付](references/host-delivery.md)），不用 URL／HTML／手写 SVG 替代；实际交接后才显式带 `--method` 执行 `delivered`，授权产物交接后结束，不自动审美检查或再生成。明确重发用 `redeliver` 或 `resume --output-dir`，缺失或不满足原请求格式／完整性才按授权换目录取同索引，详情读 [续接与恢复](references/executor-usage.md#continuation-record)。
 
 ## 按需说明
 

@@ -219,7 +219,7 @@ func TestImagePollingStopsOnUnsafeContinuation(t *testing.T) {
 
 func TestVideoPollingRetainsExistingSchedule(t *testing.T) {
 	result, reads, err := runPollingTimeline(t, "video", nil, func(int, time.Duration) pollingReply { return pollingReply{} })
-	want := []time.Duration{5 * time.Second, 13 * time.Second, 25 * time.Second, 40 * time.Second, 55 * time.Second, 70 * time.Second, 85 * time.Second}
+	want := []time.Duration{5 * time.Second, 20 * time.Second, 45 * time.Second, 80 * time.Second}
 	if err != nil || !result.OK || result.WaitOutcome != "window_ended" || !reflect.DeepEqual(reads, want) {
 		t.Fatalf("video schedule changed: %+v reads=%v err=%v", result, reads, err)
 	}

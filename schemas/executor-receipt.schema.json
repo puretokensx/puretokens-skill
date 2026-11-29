@@ -199,8 +199,8 @@
     "wait_windows_completed": {
       "type": "integer",
       "minimum": 0,
-      "maximum": 7,
-      "description": "Saturated count of completed 90-second foreground wait windows. Preserve across continuation; default conservative cap is 2 windows, up to 7 when wait_until_complete is set."
+      "maximum": 10,
+      "description": "Saturated count of completed 90-second foreground wait windows. Preserve across continuation; default cap is 3 for image and 7 for video/async-audio, up to 10 when wait_until_complete is set."
     },
     "wait_until_complete": {
       "type": "boolean"
@@ -281,7 +281,7 @@
         "requested_count": {"$ref": "#/properties/requested_count"},
         "parameters": {"$ref": "task-record.schema.json#/properties/parameters"},
         "retry_not_before": {"type": "string", "format": "date-time"},
-        "wait_windows_completed": {"type": "integer", "minimum": 0, "maximum": 7},
+        "wait_windows_completed": {"type": "integer", "minimum": 0, "maximum": 10},
         "poll": {
           "type": "object",
           "properties": {"wait_until_complete": {"type": "boolean"}},
@@ -299,7 +299,7 @@
   "allOf": [
     {
       "if": {"required": ["kind"], "properties": {"kind": {"const": "image"}}},
-      "then": {"properties": {"wait_windows_completed": {"maximum": 2}, "wait_until_complete": {"const": false}}}
+      "then": {"properties": {"wait_windows_completed": {"maximum": 3}, "wait_until_complete": {"const": false}}}
     },
     {
       "if": {"anyOf": [{"required": ["download_link"]}, {"required": ["delivery_status"], "properties": {"delivery_status": {"const": "link_available"}}}, {"required": ["next_step"], "properties": {"next_step": {"const": "present_link"}}}]},
