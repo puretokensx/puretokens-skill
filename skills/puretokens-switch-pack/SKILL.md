@@ -1,29 +1,31 @@
 ---
 name: puretokens-switch-pack
-description: 当用户要求为 Pure Tokens Switch（AI 漫剧）生成标准导入包（本地文件夹 / switch.manifest.json / .swpkg）、把剧本／分镜／MV 方案打包导入 Switch，或从 Switch 导出的 .swpkg 做二次迭代时使用。仅普通写故事或纯讨论创意且无导入 Switch 意图时不触发。Author and package Pure Tokens Switch v2.0/v1.0 open project manifests (mv, comic_drama, short_film, merge / .swpkg) without Python.
+description: 当用户要求为 Pure Tokens Switch（AI 漫剧）生成标准 `.zip` 导入项目包、把剧本／分镜／MV 方案打包导入 Switch，或从 Switch 导出的 `.zip` 项目包做二次迭代时使用。仅普通写故事或纯讨论创意且无导入 Switch 意图时不触发。Author and package Pure Tokens Switch v2.0/v1.0 open project .zip packages (mv, comic_drama, short_film, merge) without Python.
 ---
 
 # Pure Tokens Switch 标准创作与打包（`puretokens-switch-pack`）
 
 宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 puretokens-connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
 
-本 Skill 指导外部 Agent 按 Pure Tokens Switch（AI 漫剧）开放项目包规范（`v2.0`，兼容 `v1.0`）完成前期创作、资产清单编排与逐镜分镜撰写，输出可直接一键导入 Switch 的本地文件夹、`switch.manifest.json` 或 `.swpkg`（ZIP 归档）。
+本 Skill 指导外部 Agent 按 Pure Tokens Switch（AI 漫剧）开放项目包规范（`v2.0`，兼容 `v1.0`）完成前期创作、资产清单编排与逐镜分镜撰写，并**统一打包输出标准 `<项目名>.zip` 压缩包**（根目录包含 `switch.manifest.json` 与 `assets/`）供用户一键导入 Switch。
 
 **本地零依赖边界**：本 Skill 是纯本地创作与清单打包流程，**零 Python 依赖**（不要求创作者安装 Python，不调用 `.py` 脚本），不读取宿主凭据，也不私自调用付费生图／生视频 API。缺失图片或音频一律标记 `"status": "to_generate"` 并写清 `gen_prompt` 与 `ref_asset_ids`，导入 Switch 后由内置纯 Rust 预检器校验并在画布自动连线批量补图、热回填与合成导出。
 
 ## 标准主流程
 
 1. **确认场景与模式**：提取项目类型（`mv`／`comic_drama`／`short_film`／`canvas`／`commercial`／`explainer`）、创作模式 `project.creation_mode`（`drama`／`mv`／`canvas`／`commercial`／`explainer`）、导入模式（`create`／`merge`）、画幅与全局画风（`project.style`），并盘点用户已有的本地图片／音频素材。
-2. **编写 `switch.manifest.json`**：严格对照 [Schema v2.0/v1.0](references/schema_v1.json)（新包推荐 `"schema_version": "2.0"`，兼容 `"1.0"`）组织 `project`（含可选 `default_models.{image,image_group,video,video_group,tts}`）、`assets`（角色多造型、场景、道具、关键帧、音频）与 `episodes[]`（含可选 `export_settings` 与逐镜 `shots[]`，支持单镜 `mood`、`gen_duration_sec`、`video_mode`、`video_model`、`video_group`），遵守下方四条高质量创作铁律。
-3. **本地结构自检与可选打包**：确认清单 UTF-8 合法、相对路径无越界（禁止绝对路径与 `..`）、全部 ID 引用闭环、DAG 无环且满足画布上限（≤300 节点、≤600 边），以及 `impact_words` 时间合法不叠字。如需单一文件，直接用系统原生 `zip` 将项目根目录（含 `switch.manifest.json` 与 `assets/`）打包并改后缀为 `.swpkg`；否则直接交付本地文件夹或 `switch.manifest.json`。
-4. **交付结果**：向用户汇报产出路径、已有资产数（0 积分直入库）与待生成资产数（画布自动建节点连线）、分镜总数，提醒在 Switch「AI 漫剧」一键导入（Switch 内置纯 Rust 预检校验器会自动完成完整体检）。
+2. **编写 `switch.manifest.json` 并整理 `assets/`**：严格对照 [Schema v2.0/v1.0](references/schema_v1.json)（新包推荐 `"schema_version": "2.0"`，兼容 `"1.0"`）组织 `project`（含可选 `default_models.{image,image_group,video,video_group,tts}`）、`assets`（角色多造型、场景、道具、关键帧、音频）与 `episodes[]`（含可选 `export_settings` 与逐镜 `shots[]`，支持单镜 `mood`、`gen_duration_sec`、`video_mode`、`video_model`、`video_group`），遵守下方四条高质量创作铁律。
+3. **本地结构自检并必须打包为 `<项目名>.zip`**：确认清单 UTF-8 合法、相对路径无越界（禁止绝对路径与 `..`）、全部 ID 引用闭环、DAG 无环且满足画布上限（≤300 节点、≤600 边），以及 `impact_words` 时间合法不叠字。随后**必须将项目根目录打包为标准 `<项目名>.zip`**（确保解压根目录直接包含 `switch.manifest.json` 与 `assets/`，禁止用 Python，也不再指导用户导入文件夹或裸 `switch.manifest.json`）：
+   - macOS / Linux：进入项目目录后执行 `zip -r ../<项目名>.zip switch.manifest.json assets`（无 `assets/` 时仅打包 `switch.manifest.json`）；
+   - Windows PowerShell：在项目目录内执行 `Compress-Archive -Path switch.manifest.json,assets -DestinationPath ..\<项目名>.zip -Force`（无 `assets/` 时仅传入 `switch.manifest.json`）。
+4. **交付结果**：向用户汇报最终 `<项目名>.zip` 绝对路径、已有资产数（0 积分直入库）与待生成资产数（画布自动建节点连线）、分镜总数，提醒在 Switch「AI 漫剧」一键导入该 `.zip` 项目包（Switch 内置纯 Rust 预检校验器会自动完成完整体检）。
 
 ## 四大支持场景
 
 - **`mv`（音乐 MV）**：`assets.audio` 声明 `role: "main_music"` 并绑定到 `episodes[].main_audio_id`；可在 `episodes[].export_settings` 预设 `beat_lock_mode`、`short_clip_strategy`（`freeze_tail` / `speed_fit` / `slow_fit`）、`subtitle_preset`（`mv_lyrics` / `drama`）、`outro_title_overlay`、`outro_title_text`、`impact_words_enabled`；分镜按秒精确卡点（`start_sec` / `end_sec` / `duration_sec`），演唱镜开启 `lip_sync: true`（绑定音频后导入时 Switch 会自动按起止时间切片对口型音频）并填写 `dialogue_or_lyric`（`type: "lyric"`）与双层字幕词眼 `impact_words`。
 - **`comic_drama`（多集 AI 漫剧）**：支持多集 `episodes[]`、角色多造型 `variants[]`（引用格式 `CH-01:default`、`CH-01:battle`）、音色 `voice_id`／`voice_style` 与台词 `type: "dialogue" | "narration"`。
 - **`short_film`（短片／广告／宣传片）**：锁定核心道具 `props[]`、起止关键帧（`start_keyframe_id` / `end_keyframe_id`）、单镜视频模式 `video_mode`（`firstFrame` / `allReference`）与目标画幅（`16:9`／`9:16`／`3:4`／`4:3`／`1:1`／`2.35:1`；`resolution` 支持 `720p`／`1080p`／`2K`／`4K`）。
-- **`import_mode: "merge"` 与反向导出 `.swpkg` 二次迭代闭环**：用户从 Switch 导出 `.swpkg`（Switch 默认输出 `schema_version: "2.0"`）后，Agent 解压读取既有 `switch.manifest.json`，保留已有 `ready` 资产与稳定 ID，只修改或追加新造型／新分镜／新集数（标记 `"import_mode": "merge"`；注：Switch 预检会明确提示当前桌面端对 `merge` 的兼容处理方式，Agent 不得虚构静默覆盖）。
+- **`import_mode: "merge"` 与反向导出 `.zip` 二次迭代闭环**：用户从 Switch 导出标准 `.zip` 项目包（Switch 默认输出 `schema_version: "2.0"`）后，Agent 解压读取既有 `switch.manifest.json`，保留已有 `ready` 资产与稳定 ID，只修改或追加新造型／新分镜／新集数（标记 `"import_mode": "merge"`；注：Switch 预检会明确提示当前桌面端对 `merge` 的兼容处理方式，Agent 不得虚构静默覆盖）。
 
 ## 高质量创作铁律
 

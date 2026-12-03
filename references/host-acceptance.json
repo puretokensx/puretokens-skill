@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.0.8",
+  "version": "1.0.9",
   "checkedAt": "2026-11-29",
   "method": "Version 1.0.7 candidate: slim pure-Go executor with version-decoupled skills.zip updates, one-step image/video/generate + unified resume commands, Switch unified connection handoff contract, restored 90-second wait budgets, and 5 flagship host focus (codex, claude-desktop, deepseek-harness, zcode, opencode). Real-host acceptance remains pending.",
   "guide": "references/host-acceptance-guide.md",

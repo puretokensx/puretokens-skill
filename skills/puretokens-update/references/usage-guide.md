@@ -114,7 +114,7 @@ Pure Tokens 是一个提供多种模型能力的 AI 服务平台。你可以在�
 可展示与文件相同的排序摘要。分值不是概率、正确率或跨请求可比分数。
 
 `puretokens-switch-pack` 面向 Pure Tokens Switch（AI 漫剧）开放项目包规范（`v2.0`，兼容 `v1.0`），
-在本地零 Python 依赖地编写 `switch.manifest.json` 并按需输出本地文件夹或 `.swpkg`
+在本地零 Python 依赖地编写 `switch.manifest.json` 并统一打包为标准 `<项目名>.zip` 项目包
 （支持 `mv`、`comic_drama`、`short_film`、`merge` 与反向导出二次迭代），
 不读取宿主凭据、不自动提交付费媒体任务。
 

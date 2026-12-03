@@ -214,6 +214,10 @@ func runUnifiedAuthCommand(args []string, input io.Reader, output io.Writer) err
 			writeJSON(output, map[string]any{"ok": false, "command": "auth", "action": "set", "host": *host, "error_message": "Provide the Pure Tokens API key on stdin."})
 			return errors.New("missing stdin")
 		}
+		interactive := isInteractiveTerminal(input)
+		if interactive {
+			fmt.Fprintf(os.Stderr, "Paste your Pure Tokens API key for %s and press Enter: ", *host)
+		}
 		reader := bufio.NewReader(io.LimitReader(input, 8192))
 		line, err := reader.ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
@@ -285,9 +289,21 @@ func runUnifiedAuthCommand(args []string, input io.Reader, output io.Writer) err
 		}
 		cleanup = false
 		writeJSON(output, map[string]any{"ok": true, "command": "auth", "action": "set", "host": *host, "configured": true, "path": path})
+		if interactive {
+			fmt.Fprintf(os.Stderr, "Saved Pure Tokens connection for %q (0600). You can now use Pure Tokens Skills in this client.\n", *host)
+		}
 		return nil
 	default:
 		writeJSON(output, map[string]any{"ok": false, "command": "auth", "action": action, "error_message": "Unsupported auth action; use set, clear, or status."})
 		return errors.New("unsupported auth action")
 	}
+}
+
+func isInteractiveTerminal(r io.Reader) bool {
+	file, ok := r.(*os.File)
+	if !ok {
+		return false
+	}
+	info, err := file.Stat()
+	return err == nil && (info.Mode()&os.ModeCharDevice) != 0
 }

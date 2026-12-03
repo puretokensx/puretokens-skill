@@ -11,7 +11,7 @@
   },
   "operations": {
     "authorManifest": {
-      "schemaVersion": "1.0",
+      "schemaVersion": "2.0",
       "manifestSchema": "references/schema_v1.json",
       "supportedProjectTypes": [
         "mv",
@@ -23,15 +23,13 @@
         "merge"
       ],
       "supportedOutputFormats": [
-        "directory",
-        "manifest",
-        "swpkg"
+        "zip"
       ],
       "maxManifestBytes": 8388608,
       "maxSourceImageBytes": 33554432,
       "maxAudioTrackBytes": 16777216,
-      "maxCanvasNodes": 100,
-      "maxCanvasEdges": 200
+      "maxCanvasNodes": 300,
+      "maxCanvasEdges": 600
     }
   },
   "result": {
@@ -41,6 +39,6 @@
     "preservesReadyAssets": true,
     "marksMissingAssetsToGenerate": true,
     "doesNotAutoSubmitPaidMedia": true,
-    "supportsSwpkgRoundTrip": true
+    "supportsZipRoundTrip": true
   }
 }

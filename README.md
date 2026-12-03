@@ -64,7 +64,7 @@ For missing files, local changes or interrupted installation, request a read-onl
 | `puretokens-embedding` | Save embeddings for explicitly supplied texts into a new JSONL file. |
 | `puretokens-rerank` | Save query-to-candidate relevance rankings into a new JSON file with original indexes and scores. |
 | `puretokens-update` | Local product introduction, getting-started and usage help, connection verification, and safe Skill synchronization. |
-| `puretokens-switch-pack` | Author and package Pure Tokens Switch v1.0 open project packages (`mv`, `comic_drama`, `short_film`, `merge` / `.swpkg`) without Python. |
+| `puretokens-switch-pack` | Author and package Pure Tokens Switch v2.0/v1.0 open project packages (`mv`, `comic_drama`, `short_film`, `merge` / `.zip`) without Python. |
 
 ## How direct API generation works
 

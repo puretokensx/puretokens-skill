@@ -1348,7 +1348,11 @@ func (svc service) requestWithBearer(ctx context.Context, method, path string, b
 		req.Header.Set("Content-Type", contentType)
 	}
 	svc.support.beginRequest(method, path)
-	response, err := fixedClient(svc.client).Do(req)
+	httpClient := fixedClient(svc.client)
+	if isLargeMediaUpload(req, contentType) {
+		httpClient = newLargeUploadClient(svc.client)
+	}
+	response, err := httpClient.Do(req)
 	svc.support.observeResponse(response)
 	if err != nil {
 		if response == nil && svc.support != nil {

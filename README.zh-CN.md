@@ -62,7 +62,7 @@ https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
 | `puretokens-embedding` | 将明确提供的文本生成向量，保存为新的 JSONL 文件。 |
 | `puretokens-rerank` | 对查询与候选文本做相关性重排，保存带原始编号与分值的新 JSON 文件。 |
 | `puretokens-update` | 本地产品介绍与入门、使用帮助、连接验证和安全同步官方 Skills。 |
-| `puretokens-switch-pack` | 按 Pure Tokens Switch（AI 漫剧）v1.0 开放项目包规范创作与打包（`mv`／`comic_drama`／`short_film`／`merge` 及 `.swpkg`，零 Python 依赖）。 |
+| `puretokens-switch-pack` | 按 Pure Tokens Switch（AI 漫剧）v2.0／v1.0 开放项目包规范创作与打包（`mv`／`comic_drama`／`short_film`／`merge` 及标准 `.zip`，零 Python 依赖）。 |
 
 ## 直连 API 的工作方式
 

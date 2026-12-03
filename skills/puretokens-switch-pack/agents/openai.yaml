@@ -1,4 +1,4 @@
 interface:
   display_name: "Pure Tokens Switch Pack"
-  short_description: "Author and package Pure Tokens Switch v1.0 MV, comic drama, and short film manifests (.swpkg)."
-  default_prompt: "Use $puretokens-switch-pack to author a Switch v1.0 switch.manifest.json (and optional .swpkg archive) following single-shot, physical-motion, DAG asset dependency, and non-overlapping impact-word rules without requiring Python."
+  short_description: "Author and package Pure Tokens Switch v2.0/v1.0 MV, comic drama, and short film .zip project packages."
+  default_prompt: "Use $puretokens-switch-pack to author a Switch v2.0/v1.0 switch.manifest.json and package the project root into a standard <project>.zip archive following single-shot, physical-motion, DAG asset dependency, and non-overlapping impact-word rules without requiring Python."

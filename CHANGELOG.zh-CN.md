@@ -4,6 +4,12 @@
 
 # 更新日志
 
+## 1.0.9 - 2026-12-03
+
+- 彻底修复 `puretokens-api` 大附件（参考图、蒙版、参考视频与音频）上传 90 秒超时问题（`runtime/executor/upload_transport.go`）：对 `multipart/*` 及 ≥ 256 KiB 的 `POST` 请求强制启用 HTTP/1.1 + 64 KiB 读写缓冲（绕开跨海/代理链路上的 HTTP/2 大包流控卡顿），并拆分上传与等响应超时（完整上传结束后再计 90 秒 `ResponseHeaderTimeout`，上传总上限 5 分钟；常规小请求保持 90 秒）。
+- 为交互式终端（TTY）下的 `puretokens-api auth set --host <id>` 补充输入前提示语与保存成功友好提示（输出至 `stderr`，同时保留 `stdout` 纯 JSON 回执兼容脚本管道）。
+- 在 `puretokens-switch-pack` 中正式废除 `.swpkg` 自定义后缀并取消本地文件夹与裸 `switch.manifest.json` 导入交付，全链路统一仅使用标准 `<项目名>.zip` 项目包（根目录含 `switch.manifest.json` 与 `assets/`，通过系统原生 `zip -r` / PowerShell `Compress-Archive` 打包，零 Python 依赖），同步更新 `SKILL.md`、契约、场景、注册表、双语 README 与使用指南。
+
 ## 1.0.8 - 2026-12-03
 
 - 放开安装与拉取脚本（`puretokens-skill-fetch.{sh,ps1}`、`puretokens-skill-install.{sh,ps1}`）对任意第三方 Skill 客户端的支持：允许传入自定义小写 `--host <id>`（`[a-z0-9][a-z0-9-]{0,63}`）配合显式绝对路径 `--target <dir>` 安装与更新（未传 `--target` 时仍安全拒绝、不猜测全局目录）；配合本机终端 `puretokens-api auth set --host <id>` 即可让任意客户端使用全部 11 个 Pure Tokens Skills，无需等待专属适配器。

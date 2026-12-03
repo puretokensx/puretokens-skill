@@ -140,16 +140,25 @@ test("puretokens-switch-pack schema matches repository schema and contains zero 
   assert.deepEqual(parsed.$defs.impactWord.properties.style.enum, ["command", "echo_left", "echo_right", "slam_red", "gold_her", "quiet_outro"]);
   assert.deepEqual(parsed.$defs.impactWord.properties.position.enum, ["center", "left", "right", "top", "bottom", null]);
 
-  // Verify zero .py files anywhere under skills/puretokens-switch-pack
+  // Verify zero .py files and zero retired .swpkg references anywhere under skills/puretokens-switch-pack
   async function walk(dir) {
     const entries = await readdir(dir, { withFileTypes: true });
     for (const entry of entries) {
       const full = path.join(dir, entry.name);
       if (entry.isDirectory()) await walk(full);
-      else assert.ok(!entry.name.endsWith(".py"), `unexpected Python script: ${full}`);
+      else {
+        assert.ok(!entry.name.endsWith(".py"), `unexpected Python script: ${full}`);
+        const content = await readFile(full, "utf8");
+        assert.doesNotMatch(content, /swpkg/i, `retired .swpkg reference found in ${full}`);
+      }
     }
   }
   await walk(path.join(repositoryRoot, "skills/puretokens-switch-pack"));
+
+  const contract = JSON.parse(await readFile(path.join(repositoryRoot, "skills/puretokens-switch-pack/references/execution-contract.json"), "utf8"));
+  assert.deepEqual(contract.operations.authorManifest.supportedOutputFormats, ["zip"]);
+  assert.equal(contract.operations.authorManifest.maxCanvasNodes, 300);
+  assert.equal(contract.operations.authorManifest.maxCanvasEdges, 600);
 });
 
 test("43-shot MV golden sample structure passes Rust-aligned Node validator", () => {

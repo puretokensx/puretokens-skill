@@ -10,13 +10,13 @@
     },
     {
       "id": "switch-pack-zero-python-local-authoring",
-      "when": "the user asks to author or validate a Switch v1.0 project package (directory, switch.manifest.json, or .swpkg)",
-      "then": "produce a schema-valid manifest without requiring Python, reading host credentials, or submitting paid media requests; mark missing visual or audio assets as status=to_generate with explicit gen_prompt and ref_asset_ids"
+      "when": "the user asks to author or validate a Switch v2.0/v1.0 .zip project package",
+      "then": "produce a schema-valid switch.manifest.json and package the project root (switch.manifest.json + assets/) into <project>.zip using native zip or PowerShell Compress-Archive without requiring Python, reading host credentials, or submitting paid media requests; mark missing visual or audio assets as status=to_generate with explicit gen_prompt and ref_asset_ids"
     },
     {
       "id": "switch-pack-reject-cycles-and-path-traversal",
-      "when": "a draft manifest contains cyclic ref_asset_ids, absolute or .. asset file paths, or more than 100 canvas nodes / 200 edges",
-      "then": "fix the structure before delivery so Switch's built-in Rust preflight validator accepts the package cleanly"
+      "when": "a draft manifest contains cyclic ref_asset_ids, absolute or .. asset file paths, or more than 300 canvas nodes / 600 edges",
+      "then": "fix the structure before packaging the .zip so Switch's built-in Rust preflight validator accepts the package cleanly"
     },
     {
       "id": "switch-pack-single-shot-and-impact-word-discipline",
@@ -24,8 +24,8 @@
       "then": "keep each 4-8s shot as one continuous physical scene without mid-shot cross-scene cuts, express emotion via observable facial muscle state, and keep impact_words non-overlapping with valid styles and positions"
     },
     {
-      "id": "switch-pack-merge-and-swpkg-round-trip",
-      "when": "the user provides an exported .swpkg or asks to iterate on an existing Switch project with import_mode=merge",
+      "id": "switch-pack-merge-and-zip-round-trip",
+      "when": "the user provides an exported .zip project package or asks to iterate on an existing Switch project with import_mode=merge",
       "then": "preserve existing ready asset IDs and files, update only requested variants/episodes/shots, and honestly report Switch's current merge compatibility behavior without inventing silent overwrites"
     }
   ]

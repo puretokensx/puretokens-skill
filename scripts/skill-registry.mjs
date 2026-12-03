@@ -457,14 +457,15 @@ function validateExecutionContract(errors, directory, contract) {
       errors.push(`${label} must declare local zero-Python authoring without credentials, network, or paid media`);
     }
     const op = contract.operations?.authorManifest;
-    if (!op || op.schemaVersion !== "1.0" || op.manifestSchema !== "references/schema_v1.json" ||
-      op.maxCanvasNodes !== 100 || op.maxCanvasEdges !== 200) {
-      errors.push(`${label} must declare the v1.0 Switch manifest schema and canvas bounds`);
+    if (!op || op.schemaVersion !== "2.0" || op.manifestSchema !== "references/schema_v1.json" ||
+      op.maxCanvasNodes !== 300 || op.maxCanvasEdges !== 600 ||
+      JSON.stringify(op.supportedOutputFormats) !== JSON.stringify(["zip"])) {
+      errors.push(`${label} must declare the v2.0 Switch manifest schema, 300/600 canvas bounds, and zip-only output`);
     }
     const r = contract.result;
     if (!r || r.requiresNoPython !== true || r.rejectsPathTraversal !== true ||
-      r.rejectsCyclicRefAssetIds !== true || r.doesNotAutoSubmitPaidMedia !== true || r.supportsSwpkgRoundTrip !== true) {
-      errors.push(`${label} must require zero Python, path/DAG safety, no auto paid submission, and .swpkg round-trip`);
+      r.rejectsCyclicRefAssetIds !== true || r.doesNotAutoSubmitPaidMedia !== true || r.supportsZipRoundTrip !== true) {
+      errors.push(`${label} must require zero Python, path/DAG safety, no auto paid submission, and .zip round-trip`);
     }
     return;
   }

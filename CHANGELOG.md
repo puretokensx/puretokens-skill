@@ -4,6 +4,12 @@
 
 # Changelog
 
+## 1.0.9 - 2026-12-03
+
+- Fix large media upload timeouts in `puretokens-api` (`runtime/executor/upload_transport.go`): force HTTP/1.1 with 64 KiB write/read buffers for `multipart/*` and ≥ 256 KiB `POST` uploads (avoiding HTTP/2 single-stream flow-control stalls on cross-border/proxied uplinks) and separate upload time from the 90-second post-upload `ResponseHeaderTimeout` (5-minute overall upload ceiling; small requests remain at 90 seconds).
+- Add interactive TTY prompt and completion guidance on `stderr` for `puretokens-api auth set --host <id>` while keeping `stdout` pure JSON for piped/scripted invocations.
+- Retire the custom `.swpkg` extension as well as raw folder / bare `switch.manifest.json` import flows in `puretokens-switch-pack`, standardizing the entire import/export/merge workflow on standard `<project>.zip` archives (`switch.manifest.json` + `assets/` packaged via native `zip -r` or PowerShell `Compress-Archive`, zero Python).
+
 ## 1.0.8 - 2026-12-03
 
 - Allow installing and updating Skills for any third-party Skill-capable client via a custom lowercase `--host <id>` (`[a-z0-9][a-z0-9-]{0,63}`) paired with an explicit absolute `--target <dir>` in `puretokens-skill-fetch.{sh,ps1}` and `puretokens-skill-install.{sh,ps1}` (without guessing global directories). Combined with `puretokens-api auth set --host <id>`, any custom client can now use all 11 Pure Tokens Skills without waiting for a dedicated host adapter.
