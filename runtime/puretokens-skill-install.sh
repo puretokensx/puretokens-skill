@@ -709,7 +709,21 @@ while [ "$#" -gt 0 ]; do
 done
 
 [ -n "$target" ] || [ -n "$host" ] || fail "--host or --target is required"
-case "$host" in ''|claude-code|codex|workbuddy|gemini-cli|grok-build|opencode|trae|claude-desktop|dsh-desktop|deepseek-harness|minimax-code|zcode|kimi-code|qoder|pi|hermes|evox|vscode|octop|oh-my-pi|minimax-code-cli|qwen-code|codebuddy-code|copilot-cli|factory-droid|mimo-coder|paseo) ;; *) fail "unsupported host" ;; esac
+case "$host" in
+  ''|claude-code|codex|workbuddy|gemini-cli|grok-build|opencode|trae|claude-desktop|dsh-desktop|deepseek-harness|minimax-code|zcode|kimi-code|qoder|pi|hermes|evox|vscode|octop|oh-my-pi|minimax-code-cli|qwen-code|codebuddy-code|copilot-cli|factory-droid|mimo-coder|paseo) ;;
+  *)
+    case "$host" in
+      [a-z0-9]* )
+        case "$host" in
+          *[!a-z0-9-]* ) fail "unsupported host" ;;
+        esac
+        [ "${#host}" -le 64 ] || fail "unsupported host"
+        [ -n "$target" ] || fail "unsupported host (for a custom client, pass --host $host together with --target <absolute-skill-directory>)"
+        ;;
+      * ) fail "unsupported host" ;;
+    esac
+    ;;
+esac
 case "$host" in pi|hermes|evox|oh-my-pi|minimax-code-cli|qwen-code|codebuddy-code|copilot-cli|factory-droid|mimo-coder|paseo) target_for_host "$host" >/dev/null ;; esac
 if [ "$host" = octop ] && [ -n "$target" ]; then
   validate_client_root "$target"

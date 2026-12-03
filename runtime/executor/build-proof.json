@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "version": "1.0.7",
+  "version": "1.0.8",
   "toolchain": "go1.26.0",
   "sourceSha256": "1ea8e203bbb30bf6b75b7e4979d35ce8cc048c2028c77d43608e25da77445115",
   "inputs": {

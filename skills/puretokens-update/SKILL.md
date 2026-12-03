@@ -33,11 +33,11 @@ Windows: powershell.exe -NoProfile -ExecutionPolicy Bypass -File <fetch脚本绝
 
 Windows 的 install／update 替换子命令即可；ExecutionPolicy 仅作用于当前进程。
 
-宿主 ID 为 claude-code、codex、workbuddy、gemini-cli、grok-build、opencode、trae、claude-desktop、dsh-desktop、deepseek-harness、minimax-code、zcode、kimi-code、qoder、pi、hermes、evox、vscode、octop、oh-my-pi、minimax-code-cli、qwen-code、codebuddy-code、copilot-cli、factory-droid、mimo-coder、paseo；自动识别不了时才询问。自定义路径同时传 `--target`／`-Target` 绝对目录并保留 host，Octop 必须指定工作区目标。普通安装只用已校验稳定发布资产，不回退 main 或源码归档；维护者明确指定本地检出时可执行 sync。
+宿主 ID 为 claude-code、codex、workbuddy、gemini-cli、grok-build、opencode、trae、claude-desktop、dsh-desktop、deepseek-harness、minimax-code、zcode、kimi-code、qoder、pi、hermes、evox、vscode、octop、oh-my-pi、minimax-code-cli、qwen-code、codebuddy-code、copilot-cli、factory-droid、mimo-coder、paseo；自动识别不了时才询问。自定义路径同时传 `--target`／`-Target` 绝对目录并保留 host，Octop 必须指定工作区目标；其他任意支持 Skill 的第三方客户端也可传入自定义小写宿主 ID（`[a-z0-9][a-z0-9-]{0,63}`）并配合 `--target`／`-Target` 绝对目录安装，之后在本机终端运行 `puretokens-api auth set --host <id>` 录入 Key 即可。普通安装只用已校验稳定发布资产，不回退 main 或源码归档；维护者明确指定本地检出时可执行 sync。
 
-`check-update` 只比较版本。同版 install／update 仅在执行器校验和与全部受管清单（十一份）通过且无未完成事务时返回 `already current and verified`：不下载 ZIP、不写入、不 init。缺失、修改或未完成事务停止并保留现场；明确检查才读 `references/installation-recovery.md` 跑只读 `install-inspect`，明确修复才跑官方 `repair`。
+`check-update` 只比较版本。同版 install／update 仅在执行器校验和与全部受管清单（十二份）通过且无未完成事务时返回 `already current and verified`：不下载 ZIP、不写入、不 init。缺失、修改或未完成事务停止并保留现场；明确检查才读 `references/installation-recovery.md` 跑只读 `install-inspect`，明确修复才跑官方 `repair`。
 
-sync 独占管理锁、事务与 `.puretokens-managed.json`（十个通用 Skill、一个平台执行器与当前系统脚本），不检查或迁移旧插件，不修改用户配置。收到 `Pure Tokens Skills <版本> synchronized with the native API executor at <目录>` 才报本次同步完成；`cleanup_status: pending` 单独说明，不改报失败。
+sync 独占管理锁、事务与 `.puretokens-managed.json`（十一个通用 Skill、一个平台执行器与当前系统脚本），不检查或迁移旧插件，不修改用户配置。收到 `Pure Tokens Skills <版本> synchronized with the native API executor at <目录>` 才报本次同步完成；`cleanup_status: pending` 单独说明，不改报失败。
 
 ## 初始化与诊断
 

@@ -91,6 +91,23 @@ fi
 if [ "$host" = octop ] && [ -z "$target" ]; then
   fail "stage=select_target error_code=workspace_target_required installation_status=not_started installed_files_changed=false next_step=confirm_workspace_target; confirm the current Octop workspace and run once with --host octop --target <absolute-workspace>/.octop/skills. No network request or installation write was made."
 fi
+case "$host" in
+  ''|claude-code|codex|workbuddy|gemini-cli|grok-build|opencode|trae|claude-desktop|dsh-desktop|deepseek-harness|minimax-code|zcode|kimi-code|qoder|pi|hermes|evox|vscode|octop|oh-my-pi|minimax-code-cli|qwen-code|codebuddy-code|copilot-cli|factory-droid|mimo-coder|paseo) ;;
+  *)
+    case "$host" in
+      [a-z0-9]* )
+        case "$host" in
+          *[!a-z0-9-]* ) fail "stage=select_target error_code=invalid_host_id installation_status=not_started installed_files_changed=false next_step=confirm_current_client; unsupported host ID. No network request or installation write was made." ;;
+        esac
+        [ "${#host}" -le 64 ] || fail "stage=select_target error_code=invalid_host_id installation_status=not_started installed_files_changed=false next_step=confirm_current_client; unsupported host ID. No network request or installation write was made."
+        if [ -z "$target" ]; then
+          fail "stage=select_target error_code=custom_host_target_required installation_status=not_started installed_files_changed=false next_step=confirm_custom_target; confirm this client's absolute skills directory and run once with --host $host --target <absolute-skill-directory>. No network request or installation write was made."
+        fi
+        ;;
+      * ) fail "stage=select_target error_code=invalid_host_id installation_status=not_started installed_files_changed=false next_step=confirm_current_client; unsupported host ID. No network request or installation write was made." ;;
+    esac
+    ;;
+esac
 command -v curl >/dev/null 2>&1 || fail "curl is unavailable; use a host session with native HTTPS download support"
 stage=prepare_download
 download_root=$(mktemp -d "${TMPDIR:-/tmp}/puretokens-download.XXXXXX" 2>/dev/null) ||

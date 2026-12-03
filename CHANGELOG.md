@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 1.0.8 - 2026-12-03
+
+- Allow installing and updating Skills for any third-party Skill-capable client via a custom lowercase `--host <id>` (`[a-z0-9][a-z0-9-]{0,63}`) paired with an explicit absolute `--target <dir>` in `puretokens-skill-fetch.{sh,ps1}` and `puretokens-skill-install.{sh,ps1}` (without guessing global directories). Combined with `puretokens-api auth set --host <id>`, any custom client can now use all 11 Pure Tokens Skills without waiting for a dedicated host adapter.
+- Preserve byte-identical Go executor binaries (`executorSha256` unchanged from `1.0.7`) so existing `1.0.7` installations update via the compact `skills.zip` bundle only.
+
 ## 1.0.7 - 2026-11-29
 
 - Add the official `puretokens-switch-pack` Skill and zero-Python Node validator (`schemas/switch-manifest-v1.schema.json`, `scripts/validate-switch-pack.mjs`) for Pure Tokens Switch v2.0/v1.0 open project packages (`mv`, `comic_drama`, `short_film`, `merge` / `.swpkg` round-trip), aligned with Switch's Rust `standard_manifest.rs` and `drama_mv_ass.rs` (`schema_version` `2.0`/`1.0`, 300-node/600-edge DAG limits, `project.creation_mode`, `default_models.{image_group,video_group}`, `episodes[].export_settings`, per-shot `mood`/`gen_duration_sec`/`video_mode`/`video_model`/`video_group`, `end_keyframe_id`, `transition_out`, `lip_sync`, `impact_words`) and encoding the four production quality rules (pure single-shot, physical motion/muscle state, acyclic DAG `ref_asset_ids`, non-overlapping single-screen `impact_words`).

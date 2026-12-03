@@ -56,9 +56,11 @@ Pure Tokens 是一个提供多种模型能力的 AI 服务平台。你可以在�
 不安装 Pure Tokens Switch 同样可以正常使用全部 Skills，按你的配置习惯任选其一即可：
 
 1. **手动修改宿主配置或使用 CC Switch**：只要把当前客户端的原生配置指向 `https://api.puretokensx.com` 并填好你的 Pure Tokens API Key，执行器**始终优先读取宿主当前生效的原生配置**（不会被旧统一文件覆盖），直接可用。
-2. **本机终端单独配置统一连接文件**（适合无原生配置文件／暂无专用适配器的宿主）：在你自己的本机终端执行一次（**切勿把 Key 发给对话中的 Agent**）：
-   - macOS / Linux：`~/.agents/skills/.puretokens-executor/puretokens-api auth set --host <host-id>`（按提示从 `stdin` 输入 Key，自动以 `0600` 权限写入 `~/.puretokens/connections/<host-id>.json`）
-   - Windows PowerShell：`& "$env:USERPROFILE\.agents\skills\.puretokens-executor\puretokens-api.exe" auth set --host <host-id>`（写入 `%LOCALAPPDATA%\puretokens\connections\<host-id>.json`）
+2. **本机终端单独配置统一连接文件**（适合无原生配置文件／暂无专用适配器的宿主，以及白名单之外的任意支持 Skill 的第三方客户端）：
+   - 先安装到该客户端的 Skill 目录（自定义小写宿主 ID 配合绝对 `--target`／`-Target`）：`sh puretokens-skill-fetch.sh install --host <custom-id> --target <绝对Skill目录>`；
+   - 再在你自己的本机终端执行一次（**切勿把 Key 发给对话中的 Agent**）：
+   - macOS / Linux：`<绝对Skill目录>/.puretokens-executor/puretokens-api auth set --host <host-id>`（默认共享目录为 `~/.agents/skills/.puretokens-executor/puretokens-api`，按提示从 `stdin` 输入 Key，自动以 `0600` 权限写入 `~/.puretokens/connections/<host-id>.json`）
+   - Windows PowerShell：`& "<绝对Skill目录>\.puretokens-executor\puretokens-api.exe" auth set --host <host-id>`（写入 `%LOCALAPPDATA%\puretokens\connections\<host-id>.json`）
    - 查看状态 / 清理：把 `set` 换成 `status` 或 `clear`（执行器仅在宿主无原生配置时兜底读取该文件；注：Switch 客户端自动写入该统一文件将于后续 Switch 版本跟进）。
 
 ## 操作与恢复

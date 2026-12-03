@@ -6,7 +6,7 @@ param(
   [ValidateSet("detect-host", "check-update", "install", "update", "repair")]
   [string]$Command,
   [Alias("Host")]
-  [ValidateSet("claude-code", "codex", "workbuddy", "gemini-cli", "grok-build", "opencode", "trae", "claude-desktop", "dsh-desktop", "deepseek-harness", "minimax-code", "zcode", "kimi-code", "qoder", "pi", "hermes", "evox", "vscode", "octop", "oh-my-pi", "minimax-code-cli", "qwen-code", "codebuddy-code", "copilot-cli", "factory-droid", "mimo-coder", "paseo")]
+  [ValidatePattern('^(?:[a-z0-9][a-z0-9-]{0,63})?$')]
   [string]$HostId,
   [string]$Target,
   [string]$ReleaseMetadata
@@ -231,6 +231,10 @@ try {
   }
   if ($HostId -eq "octop" -and -not $Target) {
     Fail "stage=select_target error_code=workspace_target_required installation_status=not_started installed_files_changed=false next_step=confirm_workspace_target; confirm the current Octop workspace and run once with -Host octop -Target <absolute-workspace>/.octop/skills. No network request or installation write was made."
+  }
+  $knownHosts = @("claude-code", "codex", "workbuddy", "gemini-cli", "grok-build", "opencode", "trae", "claude-desktop", "dsh-desktop", "deepseek-harness", "minimax-code", "zcode", "kimi-code", "qoder", "pi", "hermes", "evox", "vscode", "octop", "oh-my-pi", "minimax-code-cli", "qwen-code", "codebuddy-code", "copilot-cli", "factory-droid", "mimo-coder", "paseo")
+  if ($HostId -and ($HostId -notin $knownHosts) -and -not $Target) {
+    Fail "stage=select_target error_code=custom_host_target_required installation_status=not_started installed_files_changed=false next_step=confirm_custom_target; confirm this client's absolute skills directory and run once with -Host $HostId -Target <absolute-skill-directory>. No network request or installation write was made."
   }
   $locationOptions = @{}
   if ($HostId) { $locationOptions.HostId = $HostId }

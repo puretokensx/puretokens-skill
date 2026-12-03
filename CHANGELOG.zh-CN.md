@@ -4,6 +4,11 @@
 
 # 更新日志
 
+## 1.0.8 - 2026-12-03
+
+- 放开安装与拉取脚本（`puretokens-skill-fetch.{sh,ps1}`、`puretokens-skill-install.{sh,ps1}`）对任意第三方 Skill 客户端的支持：允许传入自定义小写 `--host <id>`（`[a-z0-9][a-z0-9-]{0,63}`）配合显式绝对路径 `--target <dir>` 安装与更新（未传 `--target` 时仍安全拒绝、不猜测全局目录）；配合本机终端 `puretokens-api auth set --host <id>` 即可让任意客户端使用全部 11 个 Pure Tokens Skills，无需等待专属适配器。
+- 保持 6 平台 Go 执行器二进制字节与 `1.0.7` 完全一致（`executorSha256` 不变），已安装 `1.0.7` 的用户升级时仅下载精简 `skills.zip`。
+
 ## 1.0.7 - 2026-11-29
 
 - 新增官方 Skill `puretokens-switch-pack` 及零 Python 依赖的 Node 校验器（`schemas/switch-manifest-v1.schema.json`、`scripts/validate-switch-pack.mjs`），完整覆盖 Pure Tokens Switch（AI 漫剧）v2.0／v1.0 开放项目包规范（`mv`、`comic_drama`、`short_film`、`merge` 与 `.swpkg` 二次迭代闭环），100% 对齐 Rust 源码中的 `schema_version`（`2.0`/`1.0`）、300 节点／600 连线 DAG 上限、`project.creation_mode`、`default_models.{image_group,video_group}`、`episodes[].export_settings`、单镜 `mood`/`gen_duration_sec`/`video_mode`/`video_model`/`video_group`、`end_keyframe_id`、`transition_out`、`lip_sync` 与 `impact_words` 字段，并沉淀纯单镜、物理动作与肌肉状态、多跳 DAG 资产依赖与单屏单词跳字四条高质量创作铁律。
