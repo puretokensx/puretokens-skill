@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 1.0.13 - 2026-12-05
+
+- Add native API-key direct R2 presigned upload support in `puretokens-api` (`runtime/executor/direct_upload.go`, `runtime/executor/main.go`): after local image/video compression, the executor requests a presigned PUT ticket from `POST /v1/media/uploads`, streams the exact compressed bytes directly to Cloudflare R2 (`PUT` with `upload_headers` and exact `Content-Length`, strictly omitting `Authorization: Bearer`), and submits an `application/json` generation/edit request with the opaque owner-bound `ptp_ref_v1_...` `asset_id` (preserving single-string vs array field shapes across image/video routes and never persisting `upload_url` or `asset_id` in task records or receipts).
+- Preserve full backward compatibility: if `POST /v1/media/uploads` is unavailable (e.g., pre-upgrade gateways or R2 disabled), returns an unsupported MIME type, or the direct R2 `PUT` fails, `puretokens-api` seamlessly falls back to the existing `multipart/form-data` upload path.
+
 ## 1.0.12 - 2026-12-04
 
 - Surface the serial-submission rule directly in the top-level entrypoints of `puretokens-image`, `puretokens-video`, and `puretokens-audio` (`SKILL.md`) so host agents submit independent media items sequentially instead of firing concurrent executor bursts in a single turn.

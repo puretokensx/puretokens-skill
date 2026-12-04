@@ -180,6 +180,7 @@ type service struct {
 	imageFormat             string
 	allowSVG                bool
 	tailFrame               bool
+	enableDirectUpload      bool
 	tailFrameTaskID         string
 	now                     func() time.Time
 	wait                    func(context.Context, time.Duration) bool
@@ -304,7 +305,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		writeReceipt(output, validationFailure("Use --request for media JSON, --record for same-task recovery, --output-dir for one-step media/resume/content, --dry-run only with image/video/generate, and explicit --method (attached, rendered_inline or path_presented) with delivered. Never submit into an existing record."))
 		return errors.New("incompatible command options")
 	}
-	svc := service{baseURL: apiOrigin, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, profilesRoot: installedSkillsRoot(), host: *host, deliveryMethod: *deliveryMethod, support: support}
+	svc := service{baseURL: apiOrigin, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, profilesRoot: installedSkillsRoot(), host: *host, deliveryMethod: *deliveryMethod, support: support, enableDirectUpload: true}
 	if isRetrievalCommand(command) {
 		return runRetrievalCommand(output, svc, *host, command, *requestFile)
 	}
@@ -695,14 +696,28 @@ func executeTask(input io.Reader, output io.Writer, svc service) error {
 // The record path and ordinary submit path share this single POST entrance.
 // All profile validation must finish before creating a submission record.
 func executePreparedTask(output io.Writer, svc service, request taskRequest) error {
-	path, contentType, body, err := taskRequestBody(request)
+	var (
+		path        string
+		contentType string
+		body        io.Reader
+		err         error
+		directOK    bool
+	)
+	path, contentType, body, directOK, err = tryDirectUploadRequestBody(context.Background(), svc, request)
 	if err != nil {
-		if errors.Is(err, errVideoTooLargeUncompressed) {
-			writeReceipt(output, mergeFailure(taskReceipt(request, "", ""), videoTooLargeFailure()))
-			return err
-		}
 		writeReceipt(output, validationFailure("The current attachment could not be prepared; no API request was sent."))
 		return err
+	}
+	if !directOK {
+		path, contentType, body, err = taskRequestBody(request)
+		if err != nil {
+			if errors.Is(err, errVideoTooLargeUncompressed) {
+				writeReceipt(output, mergeFailure(taskReceipt(request, "", ""), videoTooLargeFailure()))
+				return err
+			}
+			writeReceipt(output, validationFailure("The current attachment could not be prepared; no API request was sent."))
+			return err
+		}
 	}
 	if closer, ok := body.(io.Closer); ok {
 		defer closer.Close()

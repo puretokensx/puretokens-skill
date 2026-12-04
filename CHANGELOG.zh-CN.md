@@ -4,6 +4,11 @@
 
 # 更新日志
 
+## 1.0.13 - 2026-12-05
+
+- 在 `puretokens-api` 中正式接入 API Key 原生直传 R2 预签名上传能力（`runtime/executor/direct_upload.go`、`runtime/executor/main.go`）：本地参考图/视频完成压缩后，先向 `POST /v1/media/uploads` 申请预签名 PUT 票据，再以精确 `Content-Length` 与 `upload_headers`（严禁携带 `Authorization: Bearer`）直传二进制字节到 Cloudflare R2，最后携带不透明归属标识 `ptp_ref_v1_...` 以 `application/json` 提交至图片/视频生成与编辑接口（自动对齐单值/数组字段形态，且不在任务记录或回执中泄露 `upload_url` 或 `asset_id`）。
+- 完整保留向后兼容：当网关尚未启用直传接口（如 404/503）、MIME 不在直传白名单或 R2 直传 `PUT` 失败时，自动无缝回退至原有 `multipart/form-data` 上传通道。
+
 ## 1.0.12 - 2026-12-04
 
 - 将“多个独立媒体任务须逐项串行提交并交接、不在同一轮并发调用多个执行器”的规则直接前置写进 `puretokens-image`、`puretokens-video` 与 `puretokens-audio` 的主入口 `SKILL.md`，避免宿主 AI 未读二级流程文档时同轮并发提交导致抢占带宽或撞限流。
