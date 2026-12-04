@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 1.0.12 - 2026-12-04
+
+- Surface the serial-submission rule directly in the top-level entrypoints of `puretokens-image`, `puretokens-video`, and `puretokens-audio` (`SKILL.md`) so host agents submit independent media items sequentially instead of firing concurrent executor bursts in a single turn.
+- Preserve byte-identical Go executor binaries (`executorSha256` unchanged from `1.0.11`) so existing `1.0.11` installations update via the compact `skills.zip` bundle only.
+
 ## 1.0.11 - 2026-12-04
 
 - Expand reference video compression in `puretokens-api` (`runtime/executor/upload_transport.go`, `runtime/executor/main.go`) into a cross-platform 3-tier pipeline for videos > 8 MiB: (1) `ffmpeg` when installed (all containers), (2) zero-install OS-native hardware transcoders on macOS (`/usr/bin/avconvert`) and Windows 10/11 (`powershell.exe` + WinRT `Windows.Media.Transcoding.MediaTranscoder`) for `.mp4`/`.mov`/`.m4v`, and (3) synchronous pre-flight fail-fast when an uncompressed video still exceeds the 50 MiB direct-upload safety ceiling (`not_submitted`, zero network wait, actionable guidance to compress, install `ffmpeg`, or pass a public HTTPS URL).

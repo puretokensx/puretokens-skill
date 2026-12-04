@@ -4,6 +4,11 @@
 
 # 更新日志
 
+## 1.0.12 - 2026-12-04
+
+- 将“多个独立媒体任务须逐项串行提交并交接、不在同一轮并发调用多个执行器”的规则直接前置写进 `puretokens-image`、`puretokens-video` 与 `puretokens-audio` 的主入口 `SKILL.md`，避免宿主 AI 未读二级流程文档时同轮并发提交导致抢占带宽或撞限流。
+- 保持 6 平台 Go 执行器二进制字节与 `1.0.11` 完全一致（`executorSha256` 不变），已安装 `1.0.11` 的用户升级时仅下载精简 `skills.zip`。
+
 ## 1.0.11 - 2026-12-04
 
 - 将 `puretokens-api` 中 > 8 MiB 参考视频压缩升级为跨平台三层策略（`runtime/executor/upload_transport.go`、`runtime/executor/main.go`）：（1）优先使用本机 `ffmpeg`（全封装格式）；（2）未装 `ffmpeg` 时，macOS 自动回退系统自带 `/usr/bin/avconvert`、Windows 10/11 自动回退系统自带 `powershell.exe` + WinRT `MediaTranscoder` 硬件编码（免安装覆盖 `.mp4`/`.mov`/`.m4v`）；（3）转码前移至建连之前执行，若未能压缩且视频仍超过 50 MiB 直传安全上限，直接本地快速拦截（`not_submitted`，不消耗网络等待），给出压缩、安装 `ffmpeg` 或改用公网 HTTPS 链接的明确指引。

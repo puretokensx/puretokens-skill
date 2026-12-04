@@ -27,7 +27,7 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑视频、
 
 仅明确生成／编辑创建新任务。分析视频、解释报错、写脚本／提示词不调用执行器；用法读 puretokens-update，能力交给 puretokens-models。附件不是生成授权；已有任务只用 `resume` 续接。
 
-文字生成用 `generate`；“让照片动起来”是首帧（`image_to_video`／`first_frame_video`），参考外观用 `reference_image_video`，编辑用 `video_edit`，不可互换；两张附件不自动等于首尾帧，数量与传输须 profile 声明。
+文字生成用 `generate`；“让照片动起来”是首帧（`image_to_video`／`first_frame_video`），参考外观用 `reference_image_video`，编辑用 `video_edit`，不可互换；两张附件不自动等于首尾帧，数量与传输须 profile 声明。多个独立视频任务按 [组合流程](references/workflows.md) 逐项串行提交并交接，不在同一轮并发调用多个执行器。
 
 ## 简单请求短路径
 

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-audio",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Audio",
   "description": "Use the current Pure Tokens connection to synthesize speech, transcribe a recording, generate sound or music, or change a recording to an explicitly permitted voice.",
@@ -165,5 +165,5 @@
     "asynchronousMusicWithExplicitTaskRecord": true,
     "requiresActualAudioBytesForDelivery": true
   },
-  "sourceSha256": "6554872edc8696553d37a90f2bb8475d6f3e875cf46194a01113b6c4f4513025"
+  "sourceSha256": "6c906d36f4be487d2ddf3cf8bf2e446dd60ec281941cccb33fd6610eee28a646"
 }
