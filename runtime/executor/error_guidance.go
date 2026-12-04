@@ -67,6 +67,8 @@ func apiErrorAction(code string, status int) string {
 	switch {
 	case status == 401:
 		return "This endpoint rejected authentication. Check the current connection in the host's settings without sharing credentials; this does not establish a balance problem."
+	case status == 402:
+		return "The service returned HTTP 402 (payment or balance required). Visit the Pure Tokens official Wallet & Recharge page at https://console.puretokensx.com/wallet to check your balance and recharge as needed; also check this API key's allowance. No missing amount or successful retry is guaranteed."
 	case status == 403:
 		return "This endpoint denied the request. Check its permissions or contact Pure Tokens support; do not assume the credential itself is invalid."
 	case status == 429:

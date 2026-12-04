@@ -2,11 +2,15 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"image"
 	"image/color"
 	"image/jpeg"
 	"image/png"
 	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -117,8 +121,53 @@ func TestMaybeOptimizeReferenceImage(t *testing.T) {
 		t.Fatal("small PNG must stay byte-for-byte unchanged")
 	}
 
-	// Small videos (<= 8 MiB) skip ffmpeg cleanly.
-	if tmp, _, _, ok := maybeOptimizeReferenceVideo("/nonexistent/clip.mp4", 4<<20, "video/mp4", "clip.mp4"); ok || tmp != "" {
-		t.Fatal("video <= 8 MiB should not trigger ffmpeg optimization")
+	// Small videos (<= 8 MiB) skip transcoding cleanly.
+	if tmp, _, _, sz, ok := maybeOptimizeReferenceVideo("/nonexistent/clip.mp4", 4<<20, "video/mp4", "clip.mp4"); ok || tmp != "" || sz != 4<<20 {
+		t.Fatal("video <= 8 MiB should not trigger transcoding optimization")
+	}
+}
+
+func TestVideoTooLargeUncompressedFailsFast(t *testing.T) {
+	if !isVideoAttachmentExt("clip.MOV") || !isVideoAttachmentExt("clip.mkv") || isVideoAttachmentExt("photo.png") {
+		t.Fatal("unexpected video extension classification")
+	}
+	if !isNativeOSVideoExt("clip.mp4") || !isNativeOSVideoExt("clip.MOV") || isNativeOSVideoExt("clip.mkv") {
+		t.Fatal("unexpected native OS video extension classification")
+	}
+	if got := replaceExtWithMP4("movie.mov"); got != "movie.mp4" {
+		t.Fatalf("replaceExtWithMP4=%s", got)
+	}
+
+	// Sparse > 50 MiB invalid MKV cannot be transcoded and must fail fast before HTTP.
+	dir := t.TempDir()
+	bigPath := filepath.Join(dir, "huge.mkv")
+	f, err := os.Create(bigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(videoMaxUncompressedBytes + 1024); err != nil {
+		_ = f.Close()
+		t.Fatal(err)
+	}
+	_ = f.Close()
+
+	_, _, _, err = taskRequestBody(taskRequest{
+		Kind:        "video",
+		Operation:   "generate",
+		Model:       "sora-2",
+		Prompt:      "fixture",
+		Attachments: []attachment{{Field: "video", Path: bigPath}},
+	})
+	if !errors.Is(err, errVideoTooLargeUncompressed) {
+		t.Fatalf("expected errVideoTooLargeUncompressed, got %v", err)
+	}
+	rec := videoTooLargeFailure()
+	if rec.OK || rec.SubmissionOutcome != "not_submitted" || rec.FailurePhase != "validation" {
+		t.Fatalf("unexpected failure receipt: %+v", rec)
+	}
+	for _, want := range []string{"50 MiB", "winget install Gyan.FFmpeg", "brew install ffmpeg", "HTTPS"} {
+		if !strings.Contains(rec.NextAction, want) {
+			t.Fatalf("NextAction missing %q: %s", want, rec.NextAction)
+		}
 	}
 }

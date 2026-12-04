@@ -697,6 +697,10 @@ func executeTask(input io.Reader, output io.Writer, svc service) error {
 func executePreparedTask(output io.Writer, svc service, request taskRequest) error {
 	path, contentType, body, err := taskRequestBody(request)
 	if err != nil {
+		if errors.Is(err, errVideoTooLargeUncompressed) {
+			writeReceipt(output, mergeFailure(taskReceipt(request, "", ""), videoTooLargeFailure()))
+			return err
+		}
 		writeReceipt(output, validationFailure("The current attachment could not be prepared; no API request was sent."))
 		return err
 	}
@@ -956,12 +960,43 @@ func taskRequestBody(request taskRequest) (string, string, io.Reader, error) {
 	if err != nil {
 		return "", "", nil, err
 	}
+	type preparedVideo struct {
+		path string
+		mime string
+		name string
+	}
+	preparedVideos := make([]preparedVideo, len(request.Attachments))
+	cleanupPreparedVideos := func() {
+		for _, pv := range preparedVideos {
+			if pv.path != "" {
+				_ = os.Remove(pv.path)
+			}
+		}
+	}
+	for i, attachment := range request.Attachments {
+		if request.Kind != "video" || strings.HasPrefix(files[i].mimeType, "image/") || !isVideoAttachmentExt(attachment.Path) {
+			continue
+		}
+		effectiveSize := files[i].info.Size()
+		if effectiveSize > videoOptimizeMinBytes {
+			if tmpPath, vidMIME, vidName, newSize, ok := maybeOptimizeReferenceVideo(attachment.Path, effectiveSize, files[i].mimeType, filepath.Base(attachment.Path)); ok {
+				preparedVideos[i] = preparedVideo{path: tmpPath, mime: vidMIME, name: vidName}
+				effectiveSize = newSize
+			}
+		}
+		if effectiveSize > videoMaxUncompressedBytes {
+			cleanupPreparedVideos()
+			closeAttachments(files)
+			return "", "", nil, errVideoTooLargeUncompressed
+		}
+	}
 	reader, writerPipe := io.Pipe()
 	writer := multipart.NewWriter(writerPipe)
 	contentType := writer.FormDataContentType()
 	go func() {
 		defer writerPipe.Close()
 		defer closeAttachments(files)
+		defer cleanupPreparedVideos()
 		for key, value := range fields {
 			if err := writer.WriteField(key, value); err != nil {
 				_ = writerPipe.CloseWithError(err)
@@ -980,12 +1015,10 @@ func taskRequestBody(request taskRequest) (string, string, io.Reader, error) {
 					return
 				}
 				optimized, partMIME, partName = maybeOptimizeReferenceImage(raw.Bytes(), partMIME, attachment.Field, partName)
-			} else if request.Kind == "video" && files[i].info.Size() > videoOptimizeMinBytes {
-				if tmpPath, vidMIME, vidName, ok := maybeOptimizeReferenceVideo(attachment.Path, files[i].info.Size(), partMIME, partName); ok {
-					optimizedVideoPath = tmpPath
-					partMIME = vidMIME
-					partName = vidName
-				}
+			} else if preparedVideos[i].path != "" {
+				optimizedVideoPath = preparedVideos[i].path
+				partMIME = preparedVideos[i].mime
+				partName = preparedVideos[i].name
 			}
 			header := make(textproto.MIMEHeader)
 			header.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": attachment.Field, "filename": partName}))
@@ -1001,12 +1034,9 @@ func taskRequestBody(request taskRequest) (string, string, io.Reader, error) {
 						_, err = io.Copy(part, vf)
 						_ = vf.Close()
 					}
-					_ = os.Remove(optimizedVideoPath)
 				} else {
 					err = files[i].copyTo(part)
 				}
-			} else if optimizedVideoPath != "" {
-				_ = os.Remove(optimizedVideoPath)
 			}
 			if err != nil {
 				_ = writerPipe.CloseWithError(err)

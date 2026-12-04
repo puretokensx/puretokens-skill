@@ -91,7 +91,7 @@ WorkBuddy 适配器无法匹配连接时，不据此断言当前聊天未使用 
 
 各系统的 `cleanup_status: pending` 表示清理未完成，不等于文件同步失败；按独立 init 结果说明连接状态，不绕过删除守卫或自动重装。锁文件存在不等于被占用；缺少管理清单不能归因于清理失败，也不能称为无害。
 
-连接验证失败必须按脱敏状态解释，适用于所有宿主。`active_connection_record_missing` 只说明执行环境中未找到适配器声明的记录；`active_connection_unavailable` 表示读取或解释未完成；`active_connection_selection_unconfirmed` 表示无法确认有效选择；`active_connection_format_unsupported`、`active_connection_endpoint_missing`、`active_connection_endpoint_unsupported` 表示适配器支持范围或字段识别问题；历史码 `active_connection_not_puretokens` 仅表示未通过固定端点识别，不证明用户从未配置。`active_connection_credential_missing` 表示适配器未取得可用凭据，不等于服务端判定凭据无效。`active_connection_ambiguous` 表示无法安全选择，不要求删除其他连接。保留现有可用连接，反馈宿主版本和诊断码；不展示配置，不要求重装、切换聊天模型、重配或更换凭据。`api_request_executed: false` 时明确本次未发送 API 请求、未认证凭据。`host_credential_adapter_unavailable` 表示执行环境不受支持，不是用户没配置。身份或网络检查失败也不能归因于未配置。
+连接验证失败必须按脱敏状态解释，适用于所有宿主。`active_connection_record_missing` 只说明执行环境中未找到适配器声明的记录；`active_connection_unavailable` 表示读取或解释未完成；`active_connection_selection_unconfirmed` 表示无法确认有效选择；`active_connection_format_unsupported`、`active_connection_endpoint_missing`、`active_connection_endpoint_unsupported` 表示适配器支持范围或字段识别问题；历史码 `active_connection_not_puretokens` 仅表示未通过固定端点识别，不证明用户从未配置。`active_connection_credential_missing` 表示适配器未取得可用凭据，不等于服务端判定凭据无效。`active_connection_ambiguous` 表示无法安全选择，不要求删除其他连接。保留现有可用连接，反馈宿主版本和诊断码；不展示配置，不要求重装、切换聊天模型、重配或更换凭据。`api_request_executed: false` 时明确本次未发送 API 请求、未认证凭据。`host_credential_adapter_unavailable` 表示执行环境不受支持，不是用户没配置。身份或网络检查失败也不能归因于未配置。若用户确认尚未配置 Pure Tokens API Key，可引导其前往 Pure Tokens 官网控制台（`https://console.puretokensx.com`）获取 Key 并通过 Pure Tokens Switch 配置，或在本机终端执行 `puretokens-api auth set --host <当前宿主ID>` 录入（切勿在聊天中粘贴 Key）。
 
 <!-- host-binding -->
 

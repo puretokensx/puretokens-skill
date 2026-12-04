@@ -40,10 +40,13 @@ func TestFailureGuidanceCategoriesAndTaskBoundaries(t *testing.T) {
 			t.Errorf("missing official wallet recharge link for %s", code)
 		}
 	}
-	for _, status := range []int{401, 403, 429, 503} {
+	for _, status := range []int{401, 402, 403, 429, 503} {
 		if apiErrorAction("", status) == "" {
 			t.Errorf("missing status guidance %d", status)
 		}
+	}
+	if !strings.Contains(apiErrorAction("", 402), "https://console.puretokensx.com/wallet") {
+		t.Fatal("HTTP 402 missing official wallet recharge link")
 	}
 	if strings.Contains(apiErrorAction("", 429), "recharge") {
 		t.Fatal("429 mistaken for balance failure")

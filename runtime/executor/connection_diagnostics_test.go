@@ -108,3 +108,30 @@ func TestRawConnectionErrorsStaySanitized(t *testing.T) {
 	assertLocalConnectionDiagnostic(t, &os.PathError{Op: "open", Path: "/private-config", Err: os.ErrNotExist})
 	assertLocalConnectionDiagnostic(t, errors.New("private-config synthetic-secret"))
 }
+
+func TestMissingKeyOnboardingGuidance(t *testing.T) {
+	for _, err := range []error{
+		&os.PathError{Op: "open", Path: "/private-config", Err: os.ErrNotExist},
+		credentialFailure("active_connection_record_missing", "missing", ""),
+		credentialFailure("active_connection_credential_missing", "missing", ""),
+		credentialFailure("workbuddy_connection_not_found", "missing", ""),
+		credentialFailure("workbuddy_credential_missing", "missing", ""),
+		credentialFailure("host_credential_adapter_unavailable", "missing", ""),
+	} {
+		assertLocalConnectionDiagnostic(t, err)
+		_, _, next := credentialFailureDetails(err)
+		if !strings.Contains(next, "https://console.puretokensx.com") || !strings.Contains(next, "puretokens-api auth set --host <host>") {
+			t.Fatalf("missing onboarding guidance for %v: %s", err, next)
+		}
+	}
+	for _, err := range []error{
+		credentialFailure("active_connection_ambiguous", "ambiguous", ""),
+		credentialFailure("active_connection_not_puretokens", "not puretokens", ""),
+	} {
+		assertLocalConnectionDiagnostic(t, err)
+		_, _, next := credentialFailureDetails(err)
+		if strings.Contains(next, "puretokens-api auth set") {
+			t.Fatalf("unexpected onboarding suffix for %v: %s", err, next)
+		}
+	}
+}

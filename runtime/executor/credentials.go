@@ -21,6 +21,21 @@ const pureTokensHost = "api.puretokensx.com"
 
 const connectionDiagnosticNextAction = "Stop this automatic API flow. Keep the bound host; do not try another --host or invoke connection, init, doctor, models, or another Skill as a recovery probe. Preserve the original request and any existing task ID; never automatically resubmit. Only an explicit recheck request or verified new diagnostic evidence permits one relevant check on the same host. Changing host requires explicit user selection. Keep existing connections. Report the host version and this safe diagnostic code for adapter compatibility checks; do not share configuration contents or credentials. This result does not prove that the host was never configured. Do not reinstall, switch the chat model, or replace credentials solely because of this check."
 
+const connectionMissingKeyOnboardingSuffix = " If Pure Tokens has not been configured on this host yet, obtain an API key from the Pure Tokens Console (https://console.puretokensx.com) and apply it via Pure Tokens Switch, or run `puretokens-api auth set --host <host>` in your local terminal (never paste API keys into chat)."
+
+func missingKeyOnboardingEligible(status string) bool {
+	switch status {
+	case "active_connection_record_missing",
+		"active_connection_credential_missing",
+		"workbuddy_connection_not_found",
+		"workbuddy_credential_missing",
+		"host_credential_adapter_unavailable":
+		return true
+	default:
+		return false
+	}
+}
+
 type credentialResolutionError struct {
 	status     string
 	message    string
@@ -36,6 +51,9 @@ func credentialFailure(status, message, nextAction string) error {
 	// configured the host, or justify replacing a working connection.
 	if strings.HasPrefix(status, "active_connection_") || strings.HasPrefix(status, "workbuddy_") || status == "host_credential_adapter_unavailable" {
 		nextAction = connectionDiagnosticNextAction
+		if missingKeyOnboardingEligible(status) {
+			nextAction += connectionMissingKeyOnboardingSuffix
+		}
 	}
 	return &credentialResolutionError{status: status, message: message, nextAction: nextAction}
 }
@@ -46,7 +64,7 @@ func credentialFailureDetails(err error) (string, string, string) {
 		return resolution.status, resolution.message, resolution.nextAction
 	}
 	if os.IsNotExist(err) {
-		return "active_connection_record_missing", "The adapter's declared connection record was not found in this execution environment; no API request was sent.", connectionDiagnosticNextAction
+		return "active_connection_record_missing", "The adapter's declared connection record was not found in this execution environment; no API request was sent.", connectionDiagnosticNextAction + connectionMissingKeyOnboardingSuffix
 	}
 	return "active_connection_unavailable", "The adapter could not read or interpret the declared effective connection; no API request was sent.", connectionDiagnosticNextAction
 }

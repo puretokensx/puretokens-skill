@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 1.0.11 - 2026-12-04
+
+- Expand reference video compression in `puretokens-api` (`runtime/executor/upload_transport.go`, `runtime/executor/main.go`) into a cross-platform 3-tier pipeline for videos > 8 MiB: (1) `ffmpeg` when installed (all containers), (2) zero-install OS-native hardware transcoders on macOS (`/usr/bin/avconvert`) and Windows 10/11 (`powershell.exe` + WinRT `Windows.Media.Transcoding.MediaTranscoder`) for `.mp4`/`.mov`/`.m4v`, and (3) synchronous pre-flight fail-fast when an uncompressed video still exceeds the 50 MiB direct-upload safety ceiling (`not_submitted`, zero network wait, actionable guidance to compress, install `ffmpeg`, or pass a public HTTPS URL).
+- Add HTTP `402` wallet/recharge fallback guidance (`https://console.puretokensx.com/wallet`) in `runtime/executor/error_guidance.go`, and add safe onboarding guidance (`https://console.puretokensx.com`, Pure Tokens Switch, or local-terminal `puretokens-api auth set --host <host>`) for missing-key / missing-record / unsupported-adapter local diagnostics while preserving all non-destructive guardrails.
+
 ## 1.0.10 - 2026-12-04
 
 - Add zero-dependency in-memory reference image optimization in `puretokens-api` (`runtime/executor/upload_transport.go`): opaque non-mask PNGs > 1 MiB and oversized (> 2048px) JPEGs are proportionally downscaled to ≤ 2048px and re-encoded as JPEG (q=88) in memory before upload (cutting 2K/4K reference uploads and R2 staging storage by ~5–10x without modifying files on disk; masks, transparent PNGs, and images ≤ 1 MiB remain byte-for-byte unchanged).

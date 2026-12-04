@@ -4,6 +4,11 @@
 
 # 更新日志
 
+## 1.0.11 - 2026-12-04
+
+- 将 `puretokens-api` 中 > 8 MiB 参考视频压缩升级为跨平台三层策略（`runtime/executor/upload_transport.go`、`runtime/executor/main.go`）：（1）优先使用本机 `ffmpeg`（全封装格式）；（2）未装 `ffmpeg` 时，macOS 自动回退系统自带 `/usr/bin/avconvert`、Windows 10/11 自动回退系统自带 `powershell.exe` + WinRT `MediaTranscoder` 硬件编码（免安装覆盖 `.mp4`/`.mov`/`.m4v`）；（3）转码前移至建连之前执行，若未能压缩且视频仍超过 50 MiB 直传安全上限，直接本地快速拦截（`not_submitted`，不消耗网络等待），给出压缩、安装 `ffmpeg` 或改用公网 HTTPS 链接的明确指引。
+- 补齐余额不足与未配置 API Key 引导：在 `runtime/executor/error_guidance.go` 中补充 HTTP `402` 的官方钱包充值兜底链接（`https://console.puretokensx.com/wallet`），并在 `runtime/executor/credentials.go` 与宿主诊断文档中为缺记录／缺 Key／无内置适配器状态补充安全上手指引（前往 `https://console.puretokensx.com` 获取 Key 并通过 Switch 配置，或在本机终端执行 `puretokens-api auth set --host <host>`，严禁在聊天中粘贴 Key）。
+
 ## 1.0.10 - 2026-12-04
 
 - 在 `puretokens-api` 中新增零外部依赖的大参考图内存自动瘦身（`runtime/executor/upload_transport.go`）：对非蒙版、无透明通道且 > 1 MiB 的 PNG 以及超 2048px 的大 JPEG 参考图，在内存中按比例缩至长边 ≤ 2048px 并转码为高质量 JPEG（`q=88`）再上传（2K/4K 参考图上传体积与 R2 暂存负担降低约 5–10 倍，不改硬盘原图；蒙版、透明 PNG 与 ≤ 1 MiB 小图保持原字节不变）。
