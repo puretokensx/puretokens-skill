@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 1.0.10 - 2026-12-04
+
+- Add zero-dependency in-memory reference image optimization in `puretokens-api` (`runtime/executor/upload_transport.go`): opaque non-mask PNGs > 1 MiB and oversized (> 2048px) JPEGs are proportionally downscaled to ≤ 2048px and re-encoded as JPEG (q=88) in memory before upload (cutting 2K/4K reference uploads and R2 staging storage by ~5–10x without modifying files on disk; masks, transparent PNGs, and images ≤ 1 MiB remain byte-for-byte unchanged).
+- Add opportunistic reference video compression for videos > 8 MiB when `ffmpeg` is already available on the host (transcoding to a compact temporary ≤ 1080p H.264/AAC MP4 and cleaning up immediately after upload; falls back silently to original bytes when `ffmpeg` is absent), and raise large-upload `ResponseHeaderTimeout` from 90s to 120s.
+
 ## 1.0.9 - 2026-12-03
 
 - Fix large media upload timeouts in `puretokens-api` (`runtime/executor/upload_transport.go`): force HTTP/1.1 with 64 KiB write/read buffers for `multipart/*` and ≥ 256 KiB `POST` uploads (avoiding HTTP/2 single-stream flow-control stalls on cross-border/proxied uplinks) and separate upload time from the 90-second post-upload `ResponseHeaderTimeout` (5-minute overall upload ceiling; small requests remain at 90 seconds).

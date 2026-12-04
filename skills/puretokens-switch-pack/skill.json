@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-switch-pack",
-  "version": "1.0.9",
+  "version": "1.0.10",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Switch Pack",
   "description": "Author and package Pure Tokens Switch v2.0/v1.0 open project manifests (mv, comic_drama, short_film, merge / .zip) without Python.",

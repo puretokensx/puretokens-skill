@@ -65,7 +65,11 @@ func typedImageRequestBody(r taskRequest) (string, string, io.Reader, error) {
 		if !validRasterSnapshot(raw.Bytes(), mime) || (masked && mime != "image/png") {
 			return "", "", nil, invalid
 		}
-		value := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw.Bytes())
+		outBytes, outMime := raw.Bytes(), mime
+		if !masked {
+			outBytes, outMime, _ = maybeOptimizeReferenceImage(outBytes, outMime, field, "")
+		}
+		value := "data:" + outMime + ";base64," + base64.StdEncoding.EncodeToString(outBytes)
 		total += len(value)
 		if field == "images" || field == "reference_images" {
 			a, _ := payload[field].([]string)

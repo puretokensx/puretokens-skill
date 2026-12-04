@@ -969,12 +969,44 @@ func taskRequestBody(request taskRequest) (string, string, io.Reader, error) {
 			}
 		}
 		for i, attachment := range request.Attachments {
+			partName := filepath.Base(attachment.Path)
+			partMIME := files[i].mimeType
+			var optimized []byte
+			var optimizedVideoPath string
+			if (partMIME == "image/png" || partMIME == "image/jpeg") && files[i].info.Size() > imageOptimizeMinBytes && !strings.EqualFold(attachment.Field, "mask") {
+				var raw bytes.Buffer
+				if err := files[i].copyTo(&raw); err != nil {
+					_ = writerPipe.CloseWithError(err)
+					return
+				}
+				optimized, partMIME, partName = maybeOptimizeReferenceImage(raw.Bytes(), partMIME, attachment.Field, partName)
+			} else if request.Kind == "video" && files[i].info.Size() > videoOptimizeMinBytes {
+				if tmpPath, vidMIME, vidName, ok := maybeOptimizeReferenceVideo(attachment.Path, files[i].info.Size(), partMIME, partName); ok {
+					optimizedVideoPath = tmpPath
+					partMIME = vidMIME
+					partName = vidName
+				}
+			}
 			header := make(textproto.MIMEHeader)
-			header.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": attachment.Field, "filename": filepath.Base(attachment.Path)}))
-			header.Set("Content-Type", files[i].mimeType)
+			header.Set("Content-Disposition", mime.FormatMediaType("form-data", map[string]string{"name": attachment.Field, "filename": partName}))
+			header.Set("Content-Type", partMIME)
 			part, err := writer.CreatePart(header)
 			if err == nil {
-				err = files[i].copyTo(part)
+				if optimized != nil {
+					_, err = part.Write(optimized)
+				} else if optimizedVideoPath != "" {
+					var vf *os.File
+					vf, err = os.Open(optimizedVideoPath)
+					if err == nil {
+						_, err = io.Copy(part, vf)
+						_ = vf.Close()
+					}
+					_ = os.Remove(optimizedVideoPath)
+				} else {
+					err = files[i].copyTo(part)
+				}
+			} else if optimizedVideoPath != "" {
+				_ = os.Remove(optimizedVideoPath)
 			}
 			if err != nil {
 				_ = writerPipe.CloseWithError(err)

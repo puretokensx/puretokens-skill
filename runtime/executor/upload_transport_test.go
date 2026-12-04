@@ -2,6 +2,10 @@ package main
 
 import (
 	"bytes"
+	"image"
+	"image/color"
+	"image/jpeg"
+	"image/png"
 	"net/http"
 	"testing"
 	"time"
@@ -44,10 +48,77 @@ func TestNewLargeUploadClientForcesHTTP11AndSplitsTimeouts(t *testing.T) {
 	if transport.TLSNextProto == nil || len(transport.TLSNextProto) != 0 {
 		t.Fatal("large upload transport must set empty non-nil TLSNextProto to force HTTP/1.1")
 	}
-	if transport.ResponseHeaderTimeout != 90*time.Second {
-		t.Fatalf("expected 90s ResponseHeaderTimeout, got %v", transport.ResponseHeaderTimeout)
+	if transport.ResponseHeaderTimeout != 120*time.Second {
+		t.Fatalf("expected 120s ResponseHeaderTimeout, got %v", transport.ResponseHeaderTimeout)
 	}
 	if transport.WriteBufferSize != uploadBufferBytes {
 		t.Fatalf("expected %d write buffer, got %d", uploadBufferBytes, transport.WriteBufferSize)
+	}
+}
+
+func makeTestPNG(t *testing.T, width, height int, transparent bool) []byte {
+	t.Helper()
+	img := image.NewNRGBA(image.Rect(0, 0, width, height))
+	var state uint32 = 0x12345678
+	for y := 0; y < height; y++ {
+		for x := 0; x < width; x++ {
+			alpha := uint8(255)
+			if transparent && x == 0 && y == 0 {
+				alpha = 128
+			}
+			// Smooth gradient + subtle film grain (realistic photo-like PNG > 1 MiB, JPEG ~5x smaller).
+			state = state*1664525 + 1013904223
+			grain := int((state >> 24) & 0x0f)
+			r := uint8((x*255/width + grain) & 0xff)
+			g := uint8((y*255/height + grain) & 0xff)
+			b := uint8((((x + y) * 127 / (width + height)) + grain) & 0xff)
+			img.SetNRGBA(x, y, color.NRGBA{R: r, G: g, B: b, A: alpha})
+		}
+	}
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, img); err != nil {
+		t.Fatal(err)
+	}
+	return buf.Bytes()
+}
+
+func TestMaybeOptimizeReferenceImage(t *testing.T) {
+	largeOpaque := makeTestPNG(t, 2500, 1250, false)
+	if len(largeOpaque) <= imageOptimizeMinBytes {
+		t.Fatalf("expected test PNG > 1 MiB, got %d bytes", len(largeOpaque))
+	}
+
+	out, mime, name := maybeOptimizeReferenceImage(largeOpaque, "image/png", "image", "ref.png")
+	if mime != "image/jpeg" || name != "ref.jpg" || len(out) >= len(largeOpaque) {
+		t.Fatalf("expected smaller JPEG for large opaque PNG, got mime=%s name=%s len=%d (orig=%d)", mime, name, len(out), len(largeOpaque))
+	}
+	cfg, err := jpeg.DecodeConfig(bytes.NewReader(out))
+	if err != nil || cfg.Width != 2048 || cfg.Height != 1024 {
+		t.Fatalf("expected 2048x1024 downscaled JPEG, got %dx%d err=%v", cfg.Width, cfg.Height, err)
+	}
+
+	// Masks must never be converted to JPEG.
+	maskOut, maskMime, maskName := maybeOptimizeReferenceImage(largeOpaque, "image/png", "mask", "mask.png")
+	if maskMime != "image/png" || maskName != "mask.png" || !bytes.Equal(maskOut, largeOpaque) {
+		t.Fatal("mask PNG must stay byte-for-byte unchanged")
+	}
+
+	// Transparent PNGs must stay PNG.
+	largeTransparent := makeTestPNG(t, 1024, 1024, true)
+	trOut, trMime, trName := maybeOptimizeReferenceImage(largeTransparent, "image/png", "image", "alpha.png")
+	if trMime != "image/png" || trName != "alpha.png" || !bytes.Equal(trOut, largeTransparent) {
+		t.Fatal("transparent PNG must stay byte-for-byte unchanged")
+	}
+
+	// Small PNGs (<= 1 MiB) stay unchanged.
+	small := makeTestPNG(t, 32, 32, false)
+	smOut, smMime, smName := maybeOptimizeReferenceImage(small, "image/png", "image", "small.png")
+	if smMime != "image/png" || smName != "small.png" || !bytes.Equal(smOut, small) {
+		t.Fatal("small PNG must stay byte-for-byte unchanged")
+	}
+
+	// Small videos (<= 8 MiB) skip ffmpeg cleanly.
+	if tmp, _, _, ok := maybeOptimizeReferenceVideo("/nonexistent/clip.mp4", 4<<20, "video/mp4", "clip.mp4"); ok || tmp != "" {
+		t.Fatal("video <= 8 MiB should not trigger ffmpeg optimization")
 	}
 }

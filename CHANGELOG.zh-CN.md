@@ -4,6 +4,11 @@
 
 # 更新日志
 
+## 1.0.10 - 2026-12-04
+
+- 在 `puretokens-api` 中新增零外部依赖的大参考图内存自动瘦身（`runtime/executor/upload_transport.go`）：对非蒙版、无透明通道且 > 1 MiB 的 PNG 以及超 2048px 的大 JPEG 参考图，在内存中按比例缩至长边 ≤ 2048px 并转码为高质量 JPEG（`q=88`）再上传（2K/4K 参考图上传体积与 R2 暂存负担降低约 5–10 倍，不改硬盘原图；蒙版、透明 PNG 与 ≤ 1 MiB 小图保持原字节不变）。
+- 为 > 8 MiB 的参考视频新增机会式 `ffmpeg` 瘦身：本机恰好已装 `ffmpeg` 时在临时文件自动压缩为 ≤ 1080p H.264/AAC MP4（传完立即删除临时文件），未装 `ffmpeg` 时静默原样直传；同时将大附件提交的 `ResponseHeaderTimeout` 从 90 秒放宽至 120 秒。
+
 ## 1.0.9 - 2026-12-03
 
 - 彻底修复 `puretokens-api` 大附件（参考图、蒙版、参考视频与音频）上传 90 秒超时问题（`runtime/executor/upload_transport.go`）：对 `multipart/*` 及 ≥ 256 KiB 的 `POST` 请求强制启用 HTTP/1.1 + 64 KiB 读写缓冲（绕开跨海/代理链路上的 HTTP/2 大包流控卡顿），并拆分上传与等响应超时（完整上传结束后再计 90 秒 `ResponseHeaderTimeout`，上传总上限 5 分钟；常规小请求保持 90 秒）。
