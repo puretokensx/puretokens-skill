@@ -1,0 +1,62 @@
+name: Upload and publish tagged release
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (e.g. v1.0.9) to package, upload, verify, and publish
+        required: true
+permissions:
+  contents: write
+concurrency:
+  group: release-asset-upload
+  cancel-in-progress: false
+jobs:
+  upload-and-publish:
+    runs-on: ubuntu-latest
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.0'
+          cache-dependency-path: runtime/executor/go.sum
+      - name: Verify tag matches package version
+        run: node -e 'const p=require("./package.json");if(!/^v\d+\.\d+\.\d+$/.test(process.env.RELEASE_TAG)||process.env.RELEASE_TAG!=="v"+p.version)throw new Error("Tag must match package.json version.")'
+      - name: Package and verify publishable assets
+        run: |
+          GITHUB_SHA="$(git rev-parse HEAD)" npm run release:package
+          npm run release:verify -- --publishable
+      - name: Ensure draft release exists and upload all 12 assets
+        run: |
+          if ! gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            node -e 'const fs=require("fs");const v=process.env.RELEASE_TAG.slice(1);const s=["CHANGELOG.md","CHANGELOG.zh-CN.md"].map(f=>{const t=fs.readFileSync(f,"utf8"),h=`## ${v} - `,i=t.indexOf(h);if(i<0)throw new Error("missing "+f);const e=t.indexOf("\n## ",i+h.length);return t.slice(i,e<0?undefined:e).trim();});fs.writeFileSync("/tmp/release-notes.md",s.join("\n\n")+"\n");'
+            gh release create "$RELEASE_TAG" --verify-tag --draft --title "$RELEASE_TAG" --notes-file /tmp/release-notes.md
+          fi
+          VERSION="${RELEASE_TAG#v}"
+          gh release upload "$RELEASE_TAG" --clobber \
+            dist/releases/release-manifest.json \
+            dist/releases/puretokens-skill-install.sh \
+            dist/releases/puretokens-skill-install.ps1 \
+            dist/releases/puretokens-skill-fetch.sh \
+            dist/releases/puretokens-skill-fetch.ps1 \
+            "dist/releases/puretokens-skill-${VERSION}-skills.zip" \
+            "dist/releases/puretokens-skill-${VERSION}-darwin-amd64.zip" \
+            "dist/releases/puretokens-skill-${VERSION}-darwin-arm64.zip" \
+            "dist/releases/puretokens-skill-${VERSION}-linux-amd64.zip" \
+            "dist/releases/puretokens-skill-${VERSION}-linux-arm64.zip" \
+            "dist/releases/puretokens-skill-${VERSION}-windows-amd64.zip" \
+            "dist/releases/puretokens-skill-${VERSION}-windows-arm64.zip"
+      - name: Verify uploaded bytes and promote Latest
+        run: |
+          mkdir -p /tmp/verify-release-assets
+          gh release download "$RELEASE_TAG" --dir /tmp/verify-release-assets
+          npm run release:verify -- --publishable --directory /tmp/verify-release-assets
+          gh release edit "$RELEASE_TAG" --draft=false --latest
