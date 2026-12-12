@@ -2,9 +2,10 @@
   "schemaVersion": 1,
   "default": {
     "activation": "If Pure Tokens Skills are already available in this conversation, use them directly. Otherwise use this client's Skill loading controls; open a new conversation only when required by the client. Loading is not verified by installation.",
+    "capabilities": "Image/video generation & editing, audio/music, AI comic-drama/MV .zip packaging for Switch, Jev eval, embeddings/rerank, balance & models.",
     "apiSupport": "implementation_available",
     "examples": [
-      "Generate an image of a lake at sunset."
+      "\"Generate a sunset lake image.\" | \"Animate this photo into a 5s video.\" | \"Package this script into a Switch AI comic-drama .zip.\""
     ]
   },
   "hosts": {

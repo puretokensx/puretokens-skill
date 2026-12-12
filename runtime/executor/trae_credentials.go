@@ -50,6 +50,9 @@ func traeDatabasePath(goos, home, appData string) (string, error) {
 		if os.IsNotExist(err) {
 			continue
 		}
+		if isCredentialPermissionError(err) {
+			return "", err
+		}
 		if err != nil {
 			return "", clientFormatFailure()
 		}
@@ -66,6 +69,9 @@ func traeDatabasePath(goos, home, appData string) (string, error) {
 
 func credentialFromTraeDatabase(path string) (string, error) {
 	before, err := checkOctopDatabasePath(path)
+	if isCredentialPermissionError(err) {
+		return "", err
+	}
 	if err != nil {
 		return "", clientFormatFailure()
 	}

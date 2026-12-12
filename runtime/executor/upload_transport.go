@@ -36,6 +36,15 @@ const (
 
 var errVideoTooLargeUncompressed = errors.New("reference video exceeds direct-upload safety limit")
 
+type attachmentValidationError struct {
+	message    string
+	nextAction string
+}
+
+func (e *attachmentValidationError) Error() string {
+	return e.message
+}
+
 func isLargeMediaUpload(req *http.Request, contentType string) bool {
 	if req == nil || req.Method != http.MethodPost {
 		return false

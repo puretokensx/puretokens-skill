@@ -109,10 +109,10 @@ export async function validateRepository() {
       errors.push(`${directory}: supportedClients must match references/host-support.json`);
     }
     if (name === "puretokens-image" || name === "puretokens-video" || name === "puretokens-audio" || name === "puretokens-evaluate") {
-      if (!skillText.includes("references/host-delivery.md")) {
-        errors.push(`${directory}: media entry must link its installed host delivery guide`);
+      if (!skillText.includes("../puretokens-update/references/host-delivery.md")) {
+        errors.push(`${directory}: media entry must link the shared host delivery guide`);
       }
-      await verifyFile(errors, `skills/${directory}/references/host-delivery.md`);
+      await verifyFile(errors, "skills/puretokens-update/references/host-delivery.md");
     }
     validateHostDistributions(errors, directory, manifest, hostSupport);
     if (forbiddenPattern.test(skillText) || forbiddenPattern.test(JSON.stringify(manifest))) {
@@ -120,9 +120,9 @@ export async function validateRepository() {
     }
   }
 
-  const expected = ["puretokens-balance", "puretokens-connection", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack"];
+  const expected = ["puretokens-balance", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack"];
   if (registry.skills.length !== expected.length || expected.some((name, index) => registry.skills[index]?.name !== name)) {
-    errors.push("skills/index.json must list the eleven specialist Skills in order");
+    errors.push("skills/index.json must list the ten specialist Skills in order");
   }
 
   for (const entry of registry.skills) {

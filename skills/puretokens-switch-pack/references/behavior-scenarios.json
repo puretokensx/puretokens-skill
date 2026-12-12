@@ -27,6 +27,11 @@
       "id": "switch-pack-merge-and-zip-round-trip",
       "when": "the user provides an exported .zip project package or asks to iterate on an existing Switch project with import_mode=merge",
       "then": "preserve existing ready asset IDs and files, update only requested variants/episodes/shots, and honestly report Switch's current merge compatibility behavior without inventing silent overwrites"
+    },
+    {
+      "id": "switch-pack-blank-slate-guided-co-creation",
+      "when": "the user asks for a Switch .zip comic-drama/MV package with no story, script, lyrics, or existing assets yet, and did not explicitly ask for a freeform demo",
+      "then": "guide co-creation with up to 4 low-barrier choice-backed questions (offering 3 story hooks if they have no idea) and confirm a concise outline, cast/scene list, and shot pacing before generating switch.manifest.json and packaging the .zip; if the user explicitly asks for a freeform original or demo pack, author and package it directly without unnecessary questions"
     }
   ]
 }

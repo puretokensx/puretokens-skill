@@ -106,14 +106,14 @@ test("Wan 3.0 installed profiles follow the reviewed production aspect ratios", 
 
 test("published model projections narrow unsafe transports without mutating API evidence", () => {
   const parameterSchema = {
-    properties: { output_format: { enum: ["png", "gif", "svg"] }, input: { type: "object" }, return_last_frame: {type: "boolean", default: true} },
+    properties: { output_format: { enum: ["png", "gif", "svg"] }, input: { type: "object" }, parameters: { type: "object" }, return_last_frame: {type: "boolean", default: true} },
     operations: {
       image_edit: { inputs: { images: { transports: ["https_url", "multipart_file", "data_url"] } } },
       native_generation: { declared: true }
     }
   };
   const before = structuredClone(parameterSchema);
-  for (const id of ["gemini-3.0-pro-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1",
+  for (const id of ["gemini-3.0-pro-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3",
     "veo-3.1", "veo-3.1-fast", "veo-3.1-lite", "omni-flash"]) {
     const projected = supplementReviewedParameters({ id, parameterSchema });
     assert.deepEqual(projected.operations.image_edit.inputs.images.transports, ["https_url", "local_file_data_url"]);
@@ -126,6 +126,16 @@ test("published model projections narrow unsafe transports without mutating API 
   assert.deepEqual(wan.operations.native_generation.request, { method: "POST", path: "/v1/videos", contentType: "application/json" });
   assert.equal(wan.constraints.unsupported_inputs.idempotency_key, true);
   assert.equal(wan.constraints.unsupported_inputs.input, undefined);
+  for (const id of ["happywan", "happywan-prime"]) {
+    const happywan = supplementReviewedParameters({ id, parameterSchema });
+    assert.equal(happywan.properties.input, undefined);
+    assert.equal(happywan.properties.parameters, undefined);
+    assert.equal(happywan.operations.native_generation, undefined);
+    assert.equal(happywan.constraints.unsupported_operations.native_generation, true);
+    assert.equal(happywan.constraints.unsupported_inputs.input, true);
+    assert.equal(happywan.constraints.unsupported_inputs.parameters, true);
+    assert.equal(happywan.constraints.unsupported_inputs.idempotency_key, true);
+  }
   const unknown = supplementReviewedParameters({ id: "fixture-unrestricted-model", parameterSchema });
   assert.deepEqual(unknown.operations.image_edit.inputs.images.transports, before.operations.image_edit.inputs.images.transports);
   assert.deepEqual(unknown.properties.input, before.properties.input);
@@ -133,7 +143,7 @@ test("published model projections narrow unsafe transports without mutating API 
 });
 
 test("reviewed masks project only their JSON local mask without changing multipart edits", async () => {
-  for (const id of ["gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst"]) {
+  for (const id of ["gpt-image-2.6", "gpt-image-2.6-flare", "gpt-image-2.6-sunburst", "gpt-image-2.6-media"]) {
     const parameterSchema = { operations: {
       masked_image_edit: { inputs: { image_urls: { transports: ["https_url"] }, mask: { transports: ["data_url"] } } },
       image_edit: { inputs: { image: { transports: ["multipart_file"] }, mask: { transports: ["multipart_file"] } } }
@@ -144,8 +154,10 @@ test("reviewed masks project only their JSON local mask without changing multipa
     assert.deepEqual(projected.operations.masked_image_edit.inputs.image_urls.transports, ["https_url"]);
     assert.deepEqual(projected.operations.image_edit, before.operations.image_edit);
     assert.deepEqual(parameterSchema, before);
-    const installed = await read(`skills/puretokens-image/references/profiles/${id}.json`);
-    assert.deepEqual(installed.parameterSchema.operations.masked_image_edit.inputs.mask.transports, ["local_file_data_url"]);
-    assert.deepEqual(installed.parameterSchema.operations.image_edit.inputs.mask.transports, ["multipart_file"]);
+    if (id !== "gpt-image-2.6-media") {
+      const installed = await read(`skills/puretokens-image/references/profiles/${id}.json`);
+      assert.deepEqual(installed.parameterSchema.operations.masked_image_edit.inputs.mask.transports, ["local_file_data_url"]);
+      assert.deepEqual(installed.parameterSchema.operations.image_edit.inputs.mask.transports, ["multipart_file"]);
+    }
   }
 });

@@ -8,9 +8,11 @@
 | 用户看到的现象 | 可以确认的证据 | 安全下一步 |
 | --- | --- | --- |
 | 安装完成，但连接未验证 | 文件同步成功与 init 结果分别报告 | 保留安装，不据 init 失败重装；用户明确要求时才在原 host 检查 |
-| 能聊天，但 Skill 没有发请求 | 本地 `active_connection_*`／`workbuddy_*`／适配器不可用，且本次未调用 HTTP | 说明适配器无法确认当前连接，不断言未配置，不跨客户端探测 |
+| 能聊天，但 Skill 没有发请求 | 本地 `active_connection_*`／`workbuddy_*`／适配器不可用，且本次未调用 HTTP | 说明适配器无法确认当前连接，不断言未配置，不跨客户端探测；若提示沙箱拒绝读取根目录配置（`EPERM`/`EACCES`），引导用户在客户端设置放行配置文件读权限或通过终端 `puretokens-api auth set` 配置 |
+| 余额不足或 HTTP 402 | `insufficient_balance`／`insufficient_quota`／HTTP 402 | 提供 [钱包充值](https://console.puretokensx.com/wallet) 并提醒核对当前 Key 限额，不猜金额或自动重试 |
+| 附件过大或 HTTP 413 | `request_too_large`／HTTP 413／本地体积超限（未提交） | 说明未建任务，请压缩图片尺寸／体积或改传公网 HTTPS URL |
 | 已提交但没有拿到 ID | `submission_outcome=unknown` 或提交回执丢失 | 停止，不能认定未扣费；不重提、不用请求 ID 猜任务 |
-| 一直显示生成中 | `ok=true`、`wait_outcome=window_ended` | 保留原 ID 和窗口计数，最多两个自动前台窗口，之后明确续接 |
+| 一直显示生成中 | `ok=true`、`wait_outcome=window_ended` | 保留原 ID 和窗口计数，默认最多 3 个 90 秒窗口（约 4.5 分钟），之后由用户明确续接 |
 | 状态查询失败／需要对账 | 失败回执或 `reconciliation_required=true` | 停止自动续接；明确恢复时只处理原任务 |
 | 已下载，但聊天中没有图片 | 下载回执存在，宿主附件尚未交付 | 只重交已验证文件，不重新生成；明确说明当前宿主交付限制 |
 | 已生成但取图失败 | next_step=download_link | 原任务同索引执行一次 download-link；仅展示有效的临时链接，不代替附件交付，失败即停止 |

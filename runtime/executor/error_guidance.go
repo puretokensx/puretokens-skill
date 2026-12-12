@@ -47,13 +47,17 @@ func apiErrorAction(code string, status int) string {
 	case "insufficient_balance":
 		return "Visit the Pure Tokens official Wallet & Recharge page at https://console.puretokensx.com/wallet to check your balance and recharge as needed. No missing amount or successful retry is guaranteed."
 	case "auth_required", "invalid_api_key", "authentication_error":
-		return "Check the selected Pure Tokens connection in the host's own settings and its credential validity. Do not paste credentials into chat."
+		return "Check the selected Pure Tokens connection in the host's own settings and its credential validity (or run puretokens-api auth status / auth set in a local terminal if using a unified connection file). Do not paste credentials into chat."
 	case "permission_denied", "query_denied", "model_not_allowed":
-		return "Check this API key's permission for the requested endpoint or model; contact Pure Tokens support if the permission should be present. Do not replace the connection or switch models automatically."
+		return "Check this API key's permission for the requested endpoint or model; for model-permission rejections, you may run anonymous models --groups to check which Pure Tokens Switch group lists this exact model, or contact Pure Tokens support. Do not replace the connection or switch models automatically."
 	case "model_not_found":
 		return "Check the exact model ID and its declared availability with an explicit model query. Choose an alternative only with the user's agreement."
 	case "invalid_request", "invalid_request_error", "invalid_parameter", "unsupported_parameter", "unsupported_operation":
 		return "Check the selected model's declared fields, values and operation, then correct the request while preserving the user's intent. Use preflight only if a separate check is requested."
+	case "request_too_large":
+		return "The uploaded attachment exceeds the server size limit; no task was created. Compress or resize the image/video/audio file, or provide a public HTTPS URL instead."
+	case "invalid_reference_media", "media_upload_ticket_error":
+		return "Check that the local media file uses a supported format and size limit, then try again or provide a public HTTPS URL. No task was created."
 	case "content_policy_violation", "content_moderation", "moderation_blocked":
 		return "Explain the content rejection and ask the user to revise the request. Do not change models or rewrite it automatically to bypass the rejection."
 	case "rate_limit", "rate_limited", "rate_limit_exceeded":
@@ -66,17 +70,29 @@ func apiErrorAction(code string, status int) string {
 	// HTTP status describes this request only; never invent a public API code.
 	switch {
 	case status == 401:
-		return "This endpoint rejected authentication. Check the current connection in the host's settings without sharing credentials; this does not establish a balance problem."
+		return "This endpoint rejected authentication. Check the current connection in the host's settings (or run puretokens-api auth status / auth set in a local terminal if using a unified connection file) without sharing credentials; this does not establish a balance problem."
 	case status == 402:
 		return "The service returned HTTP 402 (payment or balance required). Visit the Pure Tokens official Wallet & Recharge page at https://console.puretokensx.com/wallet to check your balance and recharge as needed; also check this API key's allowance. No missing amount or successful retry is guaranteed."
 	case status == 403:
-		return "This endpoint denied the request. Check its permissions or contact Pure Tokens support; do not assume the credential itself is invalid."
+		return "This endpoint denied the request. Check its permissions (for model-permission rejections, you may run anonymous models --groups to look up the Switch group) or contact Pure Tokens support; do not assume the credential itself is invalid."
+	case status == 413:
+		return "The service returned HTTP 413 (request entity too large); no task was created. Compress or resize the attachment under the server limit, or provide a public HTTPS URL instead."
 	case status == 429:
 		return "Honor any returned retry_not_before or Retry-After. Otherwise offer a later retry; do not infer insufficient balance from HTTP 429."
 	case status >= 500:
 		return "The service could not complete the request. Offer a later retry or contact Pure Tokens support; do not infer a credential or balance problem."
 	}
 	return ""
+}
+
+func mergeSyncFailureAction(apiCode string, status int, networkErr bool, baseAction string) string {
+	if action := apiErrorAction(apiCode, status); action != "" {
+		return strings.TrimSpace(action + " " + baseAction)
+	}
+	if networkErr && status == 0 {
+		return strings.TrimSpace("Check whether this client session permits outbound HTTPS access to api.puretokensx.com and check local proxy/network connectivity. " + baseAction)
+	}
+	return baseAction
 }
 
 func guideFailure(result receipt) receipt {

@@ -93,7 +93,7 @@
       "id": "music",
       "skill": "puretokens-audio",
       "label": "StepFun 纯音乐／歌曲",
-      "command": "submit",
+      "command": "generate",
       "kind": "music",
       "operations": [
         "generate"
@@ -106,7 +106,7 @@
       "id": "audio_task",
       "skill": "puretokens-audio",
       "label": "Gemini 配音／Lyria 音乐",
-      "command": "submit",
+      "command": "generate",
       "kind": "audio_task",
       "operations": [
         "generate"

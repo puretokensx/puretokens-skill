@@ -70,7 +70,7 @@ host，并提供现有可写输出目录、新的绝对任务记录路径。
 `GET https://api.puretokensx.com/v1/tasks/{id}/artifacts/audio/content`。
 本地 Key 只来自当前宿主受支持连接；不借用其他客户端或网页会话。
 
-下载成功只代表字节已保存。按 [客户端交付](host-delivery.md) 真正附加
+下载成功只代表字节已保存。按 [客户端交付](../../puretokens-update/references/host-delivery.md) 真正附加
 音频后才执行 `delivered`。中断使用 `resume --record`；显式再次交付使用
 `redeliver --record --index 0`，优先校验原文件，绝不重新生成。不要用同步
 `audio-verify` 取代任务恢复。提交结果未知保留记录并停止，不推断未扣费。

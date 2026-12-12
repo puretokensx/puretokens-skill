@@ -20,7 +20,7 @@ test('copyable install prompts are concise without dropping bootstrap size and d
     const zh = text.match(/### (?:Chinese installation prompt|中文安装提示词)\n\n```text\n([\s\S]*?)\n```/)?.[1];
     const en = text.match(/### (?:English installation prompt|英文安装提示词)\n\n```text\n([\s\S]*?)\n```/)?.[1];
     assert.ok(zh && en);
-    assert.ok(zh.length <= 260 && en.length <= 440);
+    assert.ok(zh.length <= 450 && en.length <= 650);
     for (const prompt of [zh, en]) {
       assert.match(prompt, /size/);
       assert.match(prompt, /digest/);
@@ -28,6 +28,7 @@ test('copyable install prompts are concise without dropping bootstrap size and d
       assert.match(prompt, /puretokens-skill-fetch.sh/);
       assert.match(prompt, /puretokens-skill-fetch.ps1/);
       assert.match(prompt, /releases\/latest/);
+      assert.ok(prompt.includes("https://console.puretokensx.com/releases/puretokens-skill/latest/"));
     }
   }
 });

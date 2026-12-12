@@ -3,7 +3,8 @@
 
 set -eu
 
-current_skills="puretokens-balance puretokens-connection puretokens-models puretokens-image puretokens-video puretokens-audio puretokens-evaluate puretokens-embedding puretokens-rerank puretokens-update puretokens-switch-pack"
+current_skills="puretokens-balance puretokens-models puretokens-image puretokens-video puretokens-audio puretokens-evaluate puretokens-embedding puretokens-rerank puretokens-update puretokens-switch-pack"
+obsolete_managed_skills="puretokens-connection"
 stage=arguments
 installation_status=not_started
 installed_files_changed=false
@@ -366,13 +367,13 @@ verify_installed() {
 installation_summary() {
   case "$1" in
     zcode)
-      printf '%s\n' 'Next: If Skills are already available in this ZCode conversation, use them directly. Otherwise refresh and enable the installed Skills in ZCode; start a new conversation if this session still cannot load them.' 'Example (not executed): Generate an image of a lake at sunset.' 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
+      printf '%s\n' 'Next: If Skills are already available in this ZCode conversation, use them directly. Otherwise refresh and enable the installed Skills in ZCode; start a new conversation if this session still cannot load them.' 'Capabilities: Image/video generation & editing, audio/music, AI comic-drama/MV .zip packaging for Switch, Jev eval, embeddings/rerank, balance & models.' 'Example (not executed): "Generate a sunset lake image." | "Animate this photo into a 5s video." | "Package this script into a Switch AI comic-drama .zip."' 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
       ;;
     trae)
-      printf '%s\n' 'Next: If Skills are already available in this TRAE conversation, use them directly. Otherwise refresh or enable Pure Tokens Skills in TRAE Settings > Skills; start a new conversation if this session still cannot load them. API use requires a saved supported connection.' 'Example (not executed): Generate an image of a lake at sunset.' 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
+      printf '%s\n' 'Next: If Skills are already available in this TRAE conversation, use them directly. Otherwise refresh or enable Pure Tokens Skills in TRAE Settings > Skills; start a new conversation if this session still cannot load them. API use requires a saved supported connection.' 'Capabilities: Image/video generation & editing, audio/music, AI comic-drama/MV .zip packaging for Switch, Jev eval, embeddings/rerank, balance & models.' 'Example (not executed): "Generate a sunset lake image." | "Animate this photo into a 5s video." | "Package this script into a Switch AI comic-drama .zip."' 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
       ;;
     *)
-      printf '%s\n' 'Next: If Pure Tokens Skills are already available in this conversation, use them directly. Otherwise use this client'"'"'s Skill loading controls; open a new conversation only when required by the client. Loading is not verified by installation.' 'Example (not executed): Generate an image of a lake at sunset.' 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
+      printf '%s\n' 'Next: If Pure Tokens Skills are already available in this conversation, use them directly. Otherwise use this client'"'"'s Skill loading controls; open a new conversation only when required by the client. Loading is not verified by installation.' 'Capabilities: Image/video generation & editing, audio/music, AI comic-drama/MV .zip packaging for Switch, Jev eval, embeddings/rerank, balance & models.' 'Example (not executed): "Generate a sunset lake image." | "Animate this photo into a 5s video." | "Package this script into a Switch AI comic-drama .zip."' 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
       ;;
   esac
 }
@@ -452,6 +453,10 @@ restore_transaction() (
         rm -rf -- "$recovery_root/$entry" || return 1
       fi
       mv "$recovery_stage/backup/$entry" "$recovery_root/$entry" || return 1
+    elif [ "$action" = retire ] && [ -e "$recovery_stage/backup/$entry" ]; then
+      if [ ! -e "$recovery_root/$entry" ] && [ ! -L "$recovery_root/$entry" ]; then
+        mv "$recovery_stage/backup/$entry" "$recovery_root/$entry" || return 1
+      fi
     elif [ "$action" = create ] && [ ! -e "$recovery_stage/$entry" ]; then
       if [ -e "$recovery_root/$entry" ] || [ -L "$recovery_root/$entry" ]; then
         "$ownership_guard" install-verify --directory "$recovery_root/$entry" --name "$entry" --source-directory "$source_root/skills/$entry" || return 1
@@ -643,7 +648,21 @@ sync_target() {
   local_io cp "$executor_source" "$stage_root/.puretokens-executor/puretokens-api"
   local_io cp "$source_root/runtime/puretokens-skill-install.sh" "$source_root/runtime/puretokens-skill-fetch.sh" "$stage_root/.puretokens-executor/"
   local_io chmod 700 "$stage_root/.puretokens-executor/puretokens-api"
-  { printf '{\n  "schemaVersion": 1,\n  "name": "puretokens-api-executor",\n  "version": "%s",\n  "platform": "%s"\n}\n' "$release_version" "$(executor_platform)" > "$stage_root/.puretokens-executor/runtime.json"; } 2>/dev/null || fail "cannot write the staged executor metadata; check directory permissions and available disk space"
+  default_host=
+  case "$target_root" in
+    */.agents/skills) ;;
+    *)
+      case "$host" in
+        qwen-code|codebuddy-code|factory-droid|mimo-coder|kimi-code|pi|oh-my-pi|hermes|evox|octop|qoder|zcode|grok-build|workbuddy|trae|gemini-cli)
+          default_host=$host ;;
+      esac
+      ;;
+  esac
+  if [ -n "$default_host" ]; then
+    { printf '{\n  "schemaVersion": 1,\n  "name": "puretokens-api-executor",\n  "version": "%s",\n  "platform": "%s",\n  "defaultHost": "%s"\n}\n' "$release_version" "$(executor_platform)" "$default_host" > "$stage_root/.puretokens-executor/runtime.json"; } 2>/dev/null || fail "cannot write the staged executor metadata; check directory permissions and available disk space"
+  else
+    { printf '{\n  "schemaVersion": 1,\n  "name": "puretokens-api-executor",\n  "version": "%s",\n  "platform": "%s"\n}\n' "$release_version" "$(executor_platform)" > "$stage_root/.puretokens-executor/runtime.json"; } 2>/dev/null || fail "cannot write the staged executor metadata; check directory permissions and available disk space"
+  fi
   for entry in $current_skills .puretokens-executor; do
     { "$ownership_guard" install-inventory --directory "$stage_root/$entry" --name "$entry" > "$stage_root/$entry/.puretokens-managed.json"; } 2>/dev/null ||
       fail "could not record managed files for $entry"
@@ -655,8 +674,19 @@ sync_target() {
     if [ -e "$target_root/$entry" ]; then action=replace; else action=create; fi
     { printf '%s %s\n' "$action" "$entry" >> "$stage_root/plan"; } 2>/dev/null || fail "cannot write the transaction plan; check directory write permission and available disk space"
   done
+  for entry in $obsolete_managed_skills; do
+    if [ -d "$target_root/$entry" ] && [ ! -L "$target_root/$entry" ] && "$ownership_guard" install-verify --directory "$target_root/$entry" --name "$entry" >/dev/null 2>&1; then
+      { printf 'retire %s\n' "$entry" >> "$stage_root/plan"; } 2>/dev/null || fail "cannot write the transaction plan; check directory write permission and available disk space"
+    fi
+  done
   stage=replace_files
   while read -r action entry; do
+    if [ "$action" = retire ]; then
+      "$ownership_guard" install-verify --directory "$target_root/$entry" --name "$entry" >/dev/null 2>&1 || continue
+      installed_files_changed=unknown
+      local_io mv "$target_root/$entry" "$stage_root/backup/$entry"
+      continue
+    fi
     if [ "$action" = replace ]; then
       verify_owned "$target_root/$entry" "$entry" "$source_root/skills/$entry"
       installed_files_changed=unknown

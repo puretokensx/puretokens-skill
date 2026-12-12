@@ -4,6 +4,21 @@
 
 # Changelog
 
+## 2.0.0 - 2026-12-12
+
+### Breaking Changes
+- **Merge `puretokens-connection` into `puretokens-update` (11 → 10 Skills, 12 → 11 managed inventories)**: Onboarding, connection setup/diagnosis guidance, and Skill install/update now live together in `puretokens-update`. Upgrading existing installations cleanly retires verified legacy `puretokens-connection/` directories via manifest inventory checks.
+- **Centralize host execution & delivery references**: Consolidated duplicated `hosts/*`, `delivery/*`, `desktop-hosts.md`, `host-delivery.md`, `host-errors.md`, `unsupported-hosts.md`, and `claude-mapped-connection.md` documents into a single maintained copy under `skills/puretokens-update/references/`, cutting installed `skills/` footprint roughly in half (`~2.9 MB → ~1.4 MB`).
+- **Streamlined `SKILL.md` entrypoints**: Inlined default model selections (`gpt-image-2.6`, `MiniMax-H3`, default audio models) into `SKILL.md` and removed legacy step-by-step `submit`/`wait`/`content` boilerplate from top-level instructions (legacy CLI flags remain compatible).
+
+### Features & Enhancements
+- **8K Image Verification Ceilings**: Raised `puretokens-api` `maxImageBytes` (`25 MiB → 50 MiB`) and `maxDecodedImagePixels` (`32 MiPixels → 68 MiPixels`) to validate and download `8192×8192` 8K square images (`runtime/executor/main.go`, `runtime/executor/media_validation.go`, `runtime/executor/reviewed-media-policy.json`).
+- **Executor Request Cleanup & Host Fallback**: Added `--delete-request` to `puretokens-api` to clean up temporary JSON request files on completion, and wrote `defaultHost` into `runtime.json` for exclusive single-host roots (`puretokens-skill-install.{sh,ps1}`).
+- **Bounded Official Mirror Fallback in Fetch**: Allowed `puretokens-skill-fetch.{sh,ps1}` to fall back once to `https://console.puretokensx.com/releases/puretokens-skill/latest/release-manifest.json` on GitHub `timeout`, `dns_failure`, or `connection_failure` (strictly stopping on permission, TLS, 4xx, or checksum failure), and updated both README install prompts.
+- **Unified Sync Diagnostics & Gateway R2 Errors**: Wired `mergeSyncFailureAction` across synchronous `audio`, `evaluation`, and `retrieval` routes, added `models --groups` hints on `403` / `model_not_allowed`, `auth status` / `auth set` hints on `401`, and explicit handling for `invalid_reference_media` and `media_upload_ticket_error` (`runtime/executor/error_guidance.go`, `runtime/executor/public_errors.go`).
+- **Live Catalog Sync (54 Models)**: Synced `https://console.puretokensx.com/api/product/docs/model-catalog`, adding `gemini-nano-banana-3` (8K + `local_file_data_url`), `happywan`, `happywan-prime` (with unreviewed `native_generation` safely restricted while keeping all flat video operations), and `seedance-2.5-flash`.
+- **Zero-Starting-Point Switch Pack & Multilingual UX**: Added guided creative co-creation in `puretokens-switch-pack` when users ask for a `.zip` drama/MV package without an existing script, added user-language reply alignment in `puretokens-balance`, `puretokens-update`, and `puretokens-switch-pack`, and surfaced multilingual TTS model hints in `puretokens-audio`.
+
 ## 1.0.13 - 2026-12-05
 
 - Add native API-key direct R2 presigned upload support in `puretokens-api` (`runtime/executor/direct_upload.go`, `runtime/executor/main.go`): after local image/video compression, the executor requests a presigned PUT ticket from `POST /v1/media/uploads`, streams the exact compressed bytes directly to Cloudflare R2 (`PUT` with `upload_headers` and exact `Content-Length`, strictly omitting `Authorization: Bearer`), and submits an `application/json` generation/edit request with the opaque owner-bound `ptp_ref_v1_...` `asset_id` (preserving single-string vs array field shapes across image/video routes and never persisting `upload_url` or `asset_id` in task records or receipts).

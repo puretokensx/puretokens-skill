@@ -4,6 +4,21 @@
 
 # 更新日志
 
+## 2.0.0 - 2026-12-12
+
+### 架构精简与破坏性变更
+- **合并 `puretokens-connection` 至 `puretokens-update`（11 → 10 个 Skill，12 → 11 份受管清单）**：连接指引、宿主绑定排查与安装更新统一收口至 `puretokens-update`，升级时按受管校验清单干净退场旧 `puretokens-connection/` 目录。
+- **全量宿主与交付文档单点沉淀**：将原本分散在各 Skill 中的 `hosts/*`、`delivery/*`、`desktop-hosts.md`、`host-delivery.md`、`host-errors.md`、`unsupported-hosts.md` 与 `claude-mapped-connection.md` 统一收拢到 `skills/puretokens-update/references/` 单份维护，安装目录体积接近减半（约 `2.9 MB → 1.4 MB`）。
+- **精简 `SKILL.md` 主入口**：将默认模型与可选列表（`gpt-image-2.6`、`MiniMax-H3`、默认音频模型）前置进各 `SKILL.md`，并移除顶层文档中的旧分步 `submit`/`wait`/`content` 冗余指引（底层 CLI 仍保持兼容）。
+
+### 新功能与体验增强
+- **适配 8K 超清图像输出校验**：将 `puretokens-api` 的 `maxImageBytes` 由 `25 MiB` 提升至 `50 MiB`、`maxDecodedImagePixels` 由 `32 MiPixels` 提升至 `68 MiPixels`，完整支持 `8192×8192` 8K 方图下载与本地像素解码校验（`runtime/executor/main.go`、`runtime/executor/media_validation.go`、`runtime/executor/reviewed-media-policy.json`）。
+- **临时请求清理与单宿主默认识别**：为 `puretokens-api` 新增 `--delete-request` 参数自动清理临时请求 JSON；在独立单宿主安装根的 `runtime.json` 中写入 `defaultHost` 兜底识别（`puretokens-skill-install.{sh,ps1}`）。
+- **拉取脚本官方镜像回退**：允许 `puretokens-skill-fetch.{sh,ps1}` 在 GitHub `release-manifest.json` 遇到 `timeout`、`dns_failure` 或 `connection_failure` 时，有限回退一次官方镜像 `https://console.puretokensx.com/releases/puretokens-skill/latest/release-manifest.json`（权限、TLS、4xx 或校验失败仍直接停止），并同步更新中英文 README 安装提示词。
+- **同步路由故障排查与直传错误码补全**：为同步 `audio`、`evaluation` 与 `retrieval` 链路接入统一的 `mergeSyncFailureAction` 诊断建议，在 `403` / `model_not_allowed` 时提示 `models --groups`、在 `401` 时提示 `auth status` / `auth set`，并补充 R2 直传错误码 `invalid_reference_media` 与 `media_upload_ticket_error`（`runtime/executor/error_guidance.go`、`runtime/executor/public_errors.go`）。
+- **线上媒体目录同步（54 个模型）**：同步 `https://console.puretokensx.com/api/product/docs/model-catalog`，新增 `gemini-nano-banana-3`（支持 8K 与 `local_file_data_url`）、`happywan`、`happywan-prime`（安全收口未审查的 `native_generation` 嵌套输入，完整保留所有平面图生视频/参考能力）及 `seedance-2.5-flash`。
+- **零起点漫剧共创与多语言体验**：为 `puretokens-switch-pack` 补充“无脚本先引导共创再出 `.zip` 包”流程；为 `puretokens-balance`、`puretokens-update`、`puretokens-switch-pack` 补充按用户语言回复规范，并在 `puretokens-audio` 中显式标注多语种 TTS 模型支持。
+
 ## 1.0.13 - 2026-12-05
 
 - 在 `puretokens-api` 中正式接入 API Key 原生直传 R2 预签名上传能力（`runtime/executor/direct_upload.go`、`runtime/executor/main.go`）：本地参考图/视频完成压缩后，先向 `POST /v1/media/uploads` 申请预签名 PUT 票据，再以精确 `Content-Length` 与 `upload_headers`（严禁携带 `Authorization: Bearer`）直传二进制字节到 Cloudflare R2，最后携带不透明归属标识 `ptp_ref_v1_...` 以 `application/json` 提交至图片/视频生成与编辑接口（自动对齐单值/数组字段形态，且不在任务记录或回执中泄露 `upload_url` 或 `asset_id`）。

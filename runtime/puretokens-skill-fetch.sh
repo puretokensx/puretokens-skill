@@ -8,6 +8,7 @@ failure_reported=false
 download_root=
 official_asset_route=false
 official_mirror_route=false
+official_mirror_origin=https://console.puretokensx.com/releases/puretokens-skill
 mirror_origin=
 fail() {
   failure_reported=true
@@ -227,6 +228,10 @@ download() {
         api_download "$1" "$2" "$3"; return ;;
     esac
   fi
+  case "$download_error:$1" in
+    timeout:https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json|dns_failure:https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json|connection_failure:https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json)
+      mirror_manifest_download "$2" "$3"; return ;;
+  esac
   if [ -n "$mirror_origin" ]; then
     case "$download_error:$1" in
       timeout:https://github.com/puretokensx/puretokens-skill/releases/download/v*|dns_failure:https://github.com/puretokensx/puretokens-skill/releases/download/v*|connection_failure:https://github.com/puretokensx/puretokens-skill/releases/download/v*)
@@ -234,6 +239,13 @@ download() {
     esac
   fi
   download_failure "$3"
+}
+mirror_manifest_download() {
+  printf '%s\n' "Pure Tokens download progress: stage=$2 status=official_mirror_fallback" >&2
+  download_once "$official_mirror_origin/latest/release-manifest.json" "$1" "$2" application/json 2097152
+  [ -z "$download_error" ] || download_failure "$2"
+  mirror_origin=$official_mirror_origin
+  official_mirror_route=true
 }
 mirror_download() {
   mirror_suffix=${1#https://github.com/puretokensx/puretokens-skill/releases/download/}
@@ -262,13 +274,24 @@ api_download() {
 $asset_projection
 EOF
   download_once "https://api.github.com/repos/puretokensx/puretokens-skill/releases/assets/$api_asset_id" "$2" "$3" application/octet-stream "$api_asset_size"
-  if [ -n "$download_error" ] && [ -n "$mirror_origin" ] && [ "$expected_tag" != latest ]; then
+  if [ -n "$download_error" ]; then
     case "$download_error" in
       timeout|dns_failure|connection_failure)
-        printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
-        download_once "$mirror_origin/$expected_tag/$asset_name" "$2" "$3" application/octet-stream "$api_asset_size"
-        [ -z "$download_error" ] || download_failure "$3"
-        official_mirror_route=true ;;
+        if [ "$asset_name" = release-manifest.json ] && [ "$expected_tag" = latest ]; then
+          manifest_mirror_tag=${api_release_tag:-latest}
+          printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
+          download_once "$official_mirror_origin/$manifest_mirror_tag/release-manifest.json" "$2" "$3" application/json "$api_asset_size"
+          [ -z "$download_error" ] || download_failure "$3"
+          mirror_origin=$official_mirror_origin
+          official_mirror_route=true
+        elif [ -n "$mirror_origin" ] && [ "$expected_tag" != latest ]; then
+          printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
+          download_once "$mirror_origin/$expected_tag/$asset_name" "$2" "$3" application/octet-stream "$api_asset_size"
+          [ -z "$download_error" ] || download_failure "$3"
+          official_mirror_route=true
+        else
+          download_failure "$3"
+        fi ;;
       *) download_failure "$3" ;;
     esac
   fi
@@ -322,6 +345,9 @@ version_valid "$available_version" || fail "the stable release version is invali
 mirror_origin=$(json_string "$download_root/release.json" mirrorOrigin)
 if [ -n "$mirror_origin" ] && [ "$mirror_origin" != "https://console.puretokensx.com/releases/puretokens-skill" ]; then
   fail "the stable release mirror origin is unsupported"
+fi
+if [ -z "$mirror_origin" ] && [ "$official_mirror_route" = true ]; then
+  mirror_origin=$official_mirror_origin
 fi
 release_origin="https://github.com/puretokensx/puretokens-skill/releases/download/v$available_version"
 sed -n '/"shell"[[:space:]]*:/,/}/p' "$download_root/release.json" > "$download_root/selector.json"

@@ -125,8 +125,11 @@ case "$request_url" in
   https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json)
     if [ "$PT_FETCH_MODE" = missing ]; then printf 404; exit 0; fi
     file=release.json ;;
-  https://github.com/puretokensx/puretokens-skill/releases/download/v${version}/puretokens-skill-install.sh) file=puretokens-skill/runtime/puretokens-skill-install.sh ;;
-  https://github.com/puretokensx/puretokens-skill/releases/download/v${version}/puretokens-skill-${version}-${f.platform}.zip)
+  https://console.puretokensx.com/releases/puretokens-skill/latest/release-manifest.json|https://console.puretokensx.com/releases/puretokens-skill/v${version}/release-manifest.json)
+    file=release.json ;;
+  https://github.com/puretokensx/puretokens-skill/releases/download/v${version}/puretokens-skill-install.sh|https://console.puretokensx.com/releases/puretokens-skill/v${version}/puretokens-skill-install.sh)
+    file=puretokens-skill/runtime/puretokens-skill-install.sh ;;
+  https://github.com/puretokensx/puretokens-skill/releases/download/v${version}/puretokens-skill-${version}-${f.platform}.zip|https://console.puretokensx.com/releases/puretokens-skill/v${version}/puretokens-skill-${version}-${f.platform}.zip)
     if [ -n "\${PT_INSTALL_DURING_DOWNLOAD:-}" ]; then
       sh "$PT_INSTALL_DURING_DOWNLOAD/runtime/puretokens-skill-install.sh" sync --target "$PT_FIXTURE_TARGET" --source "$PT_INSTALL_DURING_DOWNLOAD" > "$PT_FETCH_FIXTURE/concurrent-update"
     fi
@@ -313,11 +316,12 @@ test("download failures identify the stage and safe category without retries or 
     ["release-manifest.json", "read_release_manifest", "403", "0", "http_error", 1],
     ["install.sh", "download_selector", "429", "0", "http_error", 2],
     ["install.sh", "download_selector", "000", "28", "timeout", 2],
-    ["release-manifest.json", "read_release_manifest", "000", "6", "dns_failure", 1],
+    ["release-manifest.json", "read_release_manifest", "000", "6", "dns_failure", 2],
+    ["release-manifest.json", "read_release_manifest", "000", "35", "tls_failure", 1],
     [".zip", "download_platform_archive", "000", "35", "tls_failure", 3],
-    ["release-manifest.json", "read_release_manifest", "000", "7", "connection_failure", 1],
+    ["release-manifest.json", "read_release_manifest", "000", "7", "connection_failure", 2],
     ["release-manifest.json", "read_release_manifest", "404", "0", "http_error", 1],
-    ["release-manifest.json", "read_release_manifest", "200", "28", "timeout", 1],
+    ["release-manifest.json", "read_release_manifest", "200", "28", "timeout", 2],
     [".zip", "download_platform_archive", "404", "0", "http_error", 3],
   ];
   for (const [match, stage, http, exit, category, count] of cases) {
@@ -335,6 +339,25 @@ test("download failures identify the stage and safe category without retries or 
     assert.equal(await readFile(path.join(f.target, "sentinel"), "utf8"), "keep");
   }
 });
+
+for (const [exitCode, category] of [["28", "timeout"], ["6", "dns_failure"], ["7", "connection_failure"]]) {
+  test(`release-manifest.json falls back once to official mirror on GitHub ${category} and keeps mirror route`, async t => {
+    const f = await fixture(t);
+    const base = await mockDownloads(f);
+    const env = { ...base, PT_FAIL_MATCH: "https://github.com/", PT_FAIL_HTTP: "000", PT_FAIL_EXIT: exitCode };
+    const { stdout, stderr } = await execFile("sh", [path.join(f.source, "runtime/puretokens-skill-fetch.sh"), "install", "--target", f.target], { env });
+    assert.match(stdout, /synchronized with the native API executor/);
+    assert.match(stderr, /status=official_mirror_fallback/);
+    const requests = (await readFile(path.join(f.root, "requests"), "utf8")).trim().split("\n");
+    assert.deepEqual(requests, [
+      "https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json",
+      "https://console.puretokensx.com/releases/puretokens-skill/latest/release-manifest.json",
+      `https://console.puretokensx.com/releases/puretokens-skill/v${version}/puretokens-skill-install.sh`,
+      `https://console.puretokensx.com/releases/puretokens-skill/v${version}/puretokens-skill-${version}-${f.platform}.zip`
+    ]);
+    assert.deepEqual(await readdir(path.join(f.root, "tmp")), []);
+  });
+}
 
 test("download wrapper installs only the verified stable platform package", async t => {
   const f = await fixture(t);
@@ -605,7 +628,7 @@ test("clients sharing a root retain one host-neutral installation without archiv
       const requests = (await readFile(path.join(f.root, "requests"), "utf8")).trim().split("\n");
       assert.equal(requests.length, 2);
       assert.ok(requests.every(url => !url.endsWith(".zip")));
-      await readFile(path.join(target, "puretokens-image/references/hosts", `${host}.md`));
+      await readFile(path.join(target, "puretokens-update/references/hosts", `${host}.md`));
     }
     assert.equal((await readdir(target)).filter(name => name.startsWith(".puretokens-executor")).length, 1);
     assert.ok(!(await readdir(target)).some(name => /stage|backup|lock/.test(name)));
@@ -620,7 +643,7 @@ test("shared-root upgrades retain both host references and refuse local customiz
   const old = path.join(f.root, "old-source");
   await cp(f.source, old, { recursive: true });
   await writeFile(path.join(old, "package.json"), JSON.stringify({ version: "0.16.0" }, null, 2));
-  const retired = "puretokens-image/references/hosts/retired-host.md";
+  const retired = "puretokens-update/references/hosts/retired-host.md";
   await writeFile(path.join(old, "skills", retired), "obsolete managed reference\n");
   const sync = source => execFile("sh", [installer, "sync", "--target", target, "--source", source], { env });
   await sync(old);
@@ -629,13 +652,13 @@ test("shared-root upgrades retain both host references and refuse local customiz
   await assert.rejects(readFile(path.join(target, retired)), { code: "ENOENT" });
   for (const host of ["codex", "paseo"]) {
     await execFile("sh", [installer, "verify-installed", "--host", host], { env });
-    const file = `puretokens-image/references/hosts/${host}.md`;
+    const file = `puretokens-update/references/hosts/${host}.md`;
     assert.deepEqual(await readFile(path.join(target, file)), await readFile(path.join(f.source, "skills", file)));
   }
-  const peer = path.join(target, "puretokens-image/references/hosts/paseo.md");
+  const peer = path.join(target, "puretokens-update/references/hosts/paseo.md");
   const peerBytes = await readFile(peer);
   for (const filename of ["codex.md", "personal-notes.md"]) {
-    const local = path.join(target, "puretokens-image/references/hosts", filename);
+    const local = path.join(target, "puretokens-update/references/hosts", filename);
     const original = await readFile(local).catch(error => { if (error.code === "ENOENT") return null; throw error; });
     await writeFile(local, "preserve this local customization\n");
     await assert.rejects(sync(f.source), /ownership|file changes/);

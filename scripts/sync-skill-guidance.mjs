@@ -79,8 +79,11 @@ export async function syncSkillGuidance(root, { write = false } = {}) {
   }
   for (const skill of registry.skills) {
     const text = await read(skill.entry);
-    if ([...text.matchAll(bindingPattern)].length !== 1) throw new Error(`${skill.name}: expected one host-binding paragraph`);
-    let next = text.replace(bindingPattern, () => binding);
+    let next = text;
+    if (skill.name !== "puretokens-switch-pack") {
+      if ([...text.matchAll(bindingPattern)].length !== 1) throw new Error(`${skill.name}: expected one host-binding paragraph`);
+      next = text.replace(bindingPattern, () => binding);
+    }
     const selected = operations.filter(row => row.skill === skill.name);
     if (selected.length) {
       next = replaceGuidanceBlock(next, "operations", renderOperationGuidance(selected));
@@ -108,21 +111,21 @@ export async function syncSkillGuidance(root, { write = false } = {}) {
       await output(`skills/${skill.name}/references/model-groups.md`, await read("references/skill-fragments/model-groups.md"));
     }
     if (["puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate"].includes(skill.name)) {
-      await output(`skills/${skill.name}/references/host-delivery.md`, deliveryGuide);
-      for (const host of support.supported) {
-        await output(`skills/${skill.name}/references/delivery/${host.id}.md`, renderSelectedHostDelivery(deliverySource, host.id));
-      }
-      if (!next.includes("references/host-delivery.md")) throw new Error(`${skill.name}: missing host delivery guide`);
+      if (!next.includes("../puretokens-update/references/host-delivery.md")) throw new Error(`${skill.name}: missing shared host delivery guide`);
     }
     if (skill.name === "puretokens-update") {
       if (!/^宿主 ID 为 [^；\n]+；/m.test(next)) throw new Error("Update: missing host list");
       next = next.replace(/^宿主 ID 为 [^；\n]+；/m, `宿主 ID 为 ${hostList}；`);
+      await output(`skills/${skill.name}/references/host-delivery.md`, deliveryGuide);
+      for (const host of support.supported) {
+        await output(`skills/${skill.name}/references/delivery/${host.id}.md`, renderSelectedHostDelivery(deliverySource, host.id));
+      }
+      for (const [file, contents] of hostReferences) {
+        await output(`skills/${skill.name}/references/${file}`, contents);
+      }
+      await output(`skills/${skill.name}/references/claude-mapped-connection.md`, await read("references/claude-mapped-connection.md"));
     }
     await output(skill.entry, next);
-    for (const [file, contents] of hostReferences) {
-      await output(`skills/${skill.name}/references/${file}`, contents);
-    }
-    await output(`skills/${skill.name}/references/claude-mapped-connection.md`, await read("references/claude-mapped-connection.md"));
     const manifest = JSON.parse(await read(skill.manifest));
     manifest.supportedClients = support.supported.map(host => host.id);
     for (const host of support.supported) {

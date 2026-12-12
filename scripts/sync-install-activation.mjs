@@ -10,12 +10,13 @@ for (const host of Object.keys(registry.hosts)) if (!hosts.includes(host)) throw
 const resolved = host => ({ ...registry.default, ...(registry.hosts[host] ?? {}) });
 for (const host of [...hosts, ""]) {
   const value = resolved(host);
-  if (typeof value.activation !== "string" || !/^[\x20-\x7e]+$/.test(value.activation) || !["implementation_available", "unsupported"].includes(value.apiSupport) || !Array.isArray(value.examples) || value.examples.length > 2 || value.examples.some(example => typeof example !== "string" || !/^[\x20-\x7e]+$/.test(example)) || value.apiSupport === "unsupported" && value.examples.length) throw new Error(`Invalid activation guidance ${host}`);
+  if (typeof value.activation !== "string" || !/^[\x20-\x7e]+$/.test(value.activation) || (value.capabilities !== undefined && (typeof value.capabilities !== "string" || !/^[\x20-\x7e]+$/.test(value.capabilities))) || !["implementation_available", "unsupported"].includes(value.apiSupport) || !Array.isArray(value.examples) || value.examples.length > 2 || value.examples.some(example => typeof example !== "string" || !/^[\x20-\x7e]+$/.test(example)) || value.apiSupport === "unsupported" && value.examples.length) throw new Error(`Invalid activation guidance ${host}`);
 }
 const shellQuote = value => `'${value.replaceAll("'", `'"'"'`)}'`;
 const psQuote = value => `'${value.replaceAll("'", "''")}'`;
 function lines(value) {
   const result = ["Next: " + value.activation];
+  if (value.capabilities) result.push("Capabilities: " + value.capabilities);
   if (value.apiSupport === "unsupported") result.push("API tasks: unsupported in this host; no credential adapter is available. Installing instructions does not enable generation.");
   else {
     for (const example of value.examples) result.push("Example (not executed): " + example);

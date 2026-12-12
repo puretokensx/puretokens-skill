@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-07",
+  "reviewedAt": "2026-12-12",
   "sources": [
     "https://docs.x.ai/developers/model-capabilities/video/editing",
     "PureTokenPlus_web/docs/architecture/video-provider-adapters.md"
@@ -11,6 +11,7 @@
     "gemini-3.0-pro-image": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },
     "gemini-3.1-flash-image": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },
     "gemini-nano-banana-2.1": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },
+    "gemini-nano-banana-3": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },
     "veo-3.1": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },
     "veo-3.1-fast": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },
     "veo-3.1-lite": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },
@@ -23,9 +24,12 @@
     "kling-video-motion-control-v2.6": { "klingNative": true, "unsupportedInputs": ["nonce", "idempotency_key"], "unsupportedOperations": ["native_generation"] },
     "wan3.0-video": { "wanNative": true, "unsupportedInputs": ["idempotency_key"] },
     "wan3.0-video-prime": { "wanNative": true, "unsupportedInputs": ["idempotency_key"] },
+    "happywan": { "unsupportedInputs": ["input", "parameters", "idempotency_key"], "unsupportedOperations": ["native_generation"] },
+    "happywan-prime": { "unsupportedInputs": ["input", "parameters", "idempotency_key"], "unsupportedOperations": ["native_generation"] },
     "gpt-image-2.6": { "localMaskEncoding": "data_url", "svgOutput": true },
     "gpt-image-2.6-flare": { "localMaskEncoding": "data_url", "svgOutput": true },
     "gpt-image-2.6-sunburst": { "localMaskEncoding": "data_url", "svgOutput": true },
+    "gpt-image-2.6-media": { "localMaskEncoding": "data_url", "svgOutput": true },
     "Super Vega 1.0-pro": { "tailFrameOutput": true },
     "Super Vega 1.0-pro-fast": { "tailFrameOutput": true },
     "Super Vega 1.0-pro-mini": { "tailFrameOutput": true },

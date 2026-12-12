@@ -156,8 +156,8 @@ func validMediaFile(path, contentType string) bool {
 }
 
 // DecodeConfig bounds allocation before the standard decoder verifies the
-// actual pixel stream. The limit accommodates 4K outputs and 8K widescreen.
-const maxDecodedImagePixels = 32 << 20
+// actual pixel stream. The limit accommodates 4K and 8K square (8192x8192) outputs.
+const maxDecodedImagePixels = 68 << 20
 
 func validDecodedImage(f io.ReadSeeker, config func(io.Reader) (image.Config, error), decode func(io.Reader) (image.Image, error)) bool {
 	if _, err := f.Seek(0, io.SeekStart); err != nil {

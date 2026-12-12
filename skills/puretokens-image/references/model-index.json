@@ -2,8 +2,8 @@
   "$schema": "https://puretokensx.com/schemas/model-index.schema.json",
   "schemaVersion": 1,
   "capability": "image",
-  "catalogUpdatedAt": "2026-12-03",
-  "catalogCapturedAt": "2026-12-03T02:33:44.074Z",
+  "catalogUpdatedAt": "2026-12-12",
+  "catalogCapturedAt": "2026-12-12T01:16:01.261Z",
   "defaultModel": "gpt-image-2.6",
   "models": [
     {
@@ -30,6 +30,11 @@
       "id": "gemini-nano-banana-2.1",
       "aliases": [],
       "profile": "profiles/gemini-nano-banana-2.1.json"
+    },
+    {
+      "id": "gemini-nano-banana-3",
+      "aliases": [],
+      "profile": "profiles/gemini-nano-banana-3.json"
     },
     {
       "id": "gpt-image-2",

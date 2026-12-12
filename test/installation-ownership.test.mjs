@@ -54,7 +54,7 @@ test("interrupted update recovery preserves user changes and retains its backup"
 });
 test("all managed provenance entries derive from the registry", async () => {
   const entries = await getManagedSkillProvenances();
-  assert.equal(entries.length, 11);
+  assert.equal(entries.length, 10);
   for (const entry of entries) {
     assert.match(entry.name, /^puretokens-/);
     assert.match(entry.sourceSha256, /^[a-f0-9]{64}$/);
@@ -93,7 +93,7 @@ test("six-Skill upgrade adds evaluation and preserves a conflicting user-owned S
     const { stdout } = await execFile(executor, ["install-inventory", "--directory", directory, "--name", name]);
     await writeFile(path.join(directory, ".puretokens-managed.json"), stdout);
   }
-  assert.equal(entries.length, 7);
+  assert.equal(entries.length, 6);
   await mkdir(evaluation);
   await writeFile(path.join(evaluation, "SKILL.md"), "# My independent evaluation Skill");
   await assert.rejects(f.install(), /ownership/);
@@ -149,7 +149,7 @@ test("eight-Skill upgrade adds embedding and rerank while preserving same-name u
   const added = ["puretokens-embedding", "puretokens-rerank", "puretokens-switch-pack"];
   for (const name of added) await rm(path.join(f.target, name), { recursive: true });
   const previous = (await readdir(f.target)).filter(name => name.startsWith("puretokens-") || name === ".puretokens-executor");
-  assert.equal(previous.length, 9);
+  assert.equal(previous.length, 8);
   const executor = path.join(f.target, ".puretokens-executor", "puretokens-api");
   for (const name of previous) {
     const directory = path.join(f.target, name);
@@ -171,7 +171,7 @@ test("eight-Skill upgrade adds embedding and rerank while preserving same-name u
   await f.install();
   await execFile("sh", [installer, "verify-installed", "--target", f.target]);
   const directories = (await readdir(f.target)).filter(name => name.startsWith("puretokens-") || name === ".puretokens-executor");
-  assert.equal(directories.length, 12);
+  assert.equal(directories.length, 11);
   for (const name of directories) {
     const inventory = JSON.parse(await readFile(path.join(f.target, name, ".puretokens-managed.json"), "utf8"));
     assert.equal(inventory.name, name);

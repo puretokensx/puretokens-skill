@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-rerank",
-  "version": "1.0.13",
+  "version": "2.0.0",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Rerank",
   "description": "Rerank explicitly supplied candidates for a query into a new JSON file through the current Pure Tokens connection.",
@@ -161,5 +161,5 @@
     "doesNotUseMcpOrFallbackTransport": true,
     "neverAutomaticallyRetries": true
   },
-  "sourceSha256": "1f08cabb907b4d54aa6c060626bc68fcdd48fd3371ee993692989d0e6c7bcc57"
+  "sourceSha256": "6923b8a0781b9a51d1863278120b3d9512499c96ce6a1b14936896adf4571397"
 }

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-switch-pack",
-  "version": "1.0.13",
+  "version": "2.0.0",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Switch Pack",
   "description": "Author and package Pure Tokens Switch v2.0/v1.0 open project manifests (mv, comic_drama, short_film, merge / .zip) without Python.",
@@ -158,5 +158,5 @@
     "rejectsCyclicRefAssetIds": true,
     "supportsZipRoundTrip": true
   },
-  "sourceSha256": "05685f2e45b5522e7f8bc1b8a01e832e72e5779d03b21ca1c629530d7dc32d13"
+  "sourceSha256": "4a1be796e8c636e061b45c1695a06d21599e762f9f25414d8630b796c4bd83b3"
 }

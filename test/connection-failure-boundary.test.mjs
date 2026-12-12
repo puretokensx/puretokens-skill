@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 test("every installed Skill stops the screenshot's local-failure to cross-host probe chain", async () => {
-  for (const kind of ["image", "video", "connection", "balance", "models", "evaluate", "update"]) {
+  for (const kind of ["image", "video", "balance", "models", "evaluate", "update"]) {
     const root = new URL(`../skills/puretokens-${kind}/`, import.meta.url);
     const skill = await readFile(new URL("SKILL.md", root), "utf8");
     const scenarios = JSON.parse(await readFile(new URL("references/behavior-scenarios.json", root), "utf8"));
@@ -12,7 +12,7 @@ test("every installed Skill stops the screenshot's local-failure to cross-host p
     const guard = skill.indexOf("宿主绑定与本地失败停止");
     const firstSection = skill.indexOf("## ");
     assert.ok(guard >= 0 && guard < 500 && (firstSection < 0 || guard < firstSection), kind);
-    for (const text of ["不得自动调用 puretokens-connection、init、doctor、models", "不得枚举、更换 `--host`", "保留用户原任务和已有 task ID", "“继续生成”本身不是"]) {
+    for (const text of ["不得自动调用 connection、init、doctor、models", "不得枚举、更换 `--host`", "保留用户原任务和已有 task ID", "“继续生成”本身不是"]) {
       assert.ok(skill.includes(text), `${kind}: ${text}`);
     }
     const scenario = scenarios.scenarios.find(s => s.id === `${kind}-local-connection-failure-stops-host-probing`);

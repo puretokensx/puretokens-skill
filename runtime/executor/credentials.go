@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"syscall"
 
 	"github.com/pelletier/go-toml/v2"
 )
@@ -22,6 +23,12 @@ const pureTokensHost = "api.puretokensx.com"
 const connectionDiagnosticNextAction = "Stop this automatic API flow. Keep the bound host; do not try another --host or invoke connection, init, doctor, models, or another Skill as a recovery probe. Preserve the original request and any existing task ID; never automatically resubmit. Only an explicit recheck request or verified new diagnostic evidence permits one relevant check on the same host. Changing host requires explicit user selection. Keep existing connections. Report the host version and this safe diagnostic code for adapter compatibility checks; do not share configuration contents or credentials. This result does not prove that the host was never configured. Do not reinstall, switch the chat model, or replace credentials solely because of this check."
 
 const connectionMissingKeyOnboardingSuffix = " If Pure Tokens has not been configured on this host yet, obtain an API key from the Pure Tokens Console (https://console.puretokensx.com) and apply it via Pure Tokens Switch, or run `puretokens-api auth set --host <host>` in your local terminal (never paste API keys into chat)."
+
+const connectionPermissionDeniedSuffix = " Approve host/unsandboxed command execution for puretokens-api (or grant read access to the local connection directory) in this client, then retry; do not reconfigure or paste API keys into chat."
+
+func isCredentialPermissionError(err error) bool {
+	return err != nil && (os.IsPermission(err) || errors.Is(err, syscall.EPERM) || errors.Is(err, syscall.EACCES))
+}
 
 func missingKeyOnboardingEligible(status string) bool {
 	switch status {
@@ -65,6 +72,9 @@ func credentialFailureDetails(err error) (string, string, string) {
 	}
 	if os.IsNotExist(err) {
 		return "active_connection_record_missing", "The adapter's declared connection record was not found in this execution environment; no API request was sent.", connectionDiagnosticNextAction + connectionMissingKeyOnboardingSuffix
+	}
+	if isCredentialPermissionError(err) {
+		return "active_connection_unavailable", "The client sandbox or operating system denied read access to the local Pure Tokens connection file; no API request was sent.", connectionDiagnosticNextAction + connectionPermissionDeniedSuffix
 	}
 	return "active_connection_unavailable", "The adapter could not read or interpret the declared effective connection; no API request was sent.", connectionDiagnosticNextAction
 }

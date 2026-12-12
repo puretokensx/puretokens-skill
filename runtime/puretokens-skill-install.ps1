@@ -18,7 +18,8 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$currentSkills = @("puretokens-balance", "puretokens-connection", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack")
+$currentSkills = @("puretokens-balance", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack")
+$obsoleteManagedSkills = @("puretokens-connection")
 $script:installStage = "arguments"
 $script:installationStatus = "not_started"
 $script:installedFilesChanged = "false"
@@ -193,17 +194,20 @@ function Show-InstallationSummary([string]$RequestedHost) {
   switch ($RequestedHost) {
     'zcode' {
       Write-Output 'Next: If Skills are already available in this ZCode conversation, use them directly. Otherwise refresh and enable the installed Skills in ZCode; start a new conversation if this session still cannot load them.'
-      Write-Output 'Example (not executed): Generate an image of a lake at sunset.'
+      Write-Output 'Capabilities: Image/video generation & editing, audio/music, AI comic-drama/MV .zip packaging for Switch, Jev eval, embeddings/rerank, balance & models.'
+      Write-Output 'Example (not executed): "Generate a sunset lake image." | "Animate this photo into a 5s video." | "Package this script into a Switch AI comic-drama .zip."'
       Write-Output 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
     }
     'trae' {
       Write-Output 'Next: If Skills are already available in this TRAE conversation, use them directly. Otherwise refresh or enable Pure Tokens Skills in TRAE Settings > Skills; start a new conversation if this session still cannot load them. API use requires a saved supported connection.'
-      Write-Output 'Example (not executed): Generate an image of a lake at sunset.'
+      Write-Output 'Capabilities: Image/video generation & editing, audio/music, AI comic-drama/MV .zip packaging for Switch, Jev eval, embeddings/rerank, balance & models.'
+      Write-Output 'Example (not executed): "Generate a sunset lake image." | "Animate this photo into a 5s video." | "Package this script into a Switch AI comic-drama .zip."'
       Write-Output 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
     }
     default {
       Write-Output 'Next: If Pure Tokens Skills are already available in this conversation, use them directly. Otherwise use this client''s Skill loading controls; open a new conversation only when required by the client. Loading is not verified by installation.'
-      Write-Output 'Example (not executed): Generate an image of a lake at sunset.'
+      Write-Output 'Capabilities: Image/video generation & editing, audio/music, AI comic-drama/MV .zip packaging for Switch, Jev eval, embeddings/rerank, balance & models.'
+      Write-Output 'Example (not executed): "Generate a sunset lake image." | "Animate this photo into a 5s video." | "Package this script into a Switch AI comic-drama .zip."'
       Write-Output 'Help: Ask how to use Pure Tokens Skills to read the local usage guide without a network request.'
     }
   }
@@ -464,7 +468,7 @@ function Restore-Transaction([string]$TargetRoot, [string]$StageRoot) {
   # while newer versions enumerate it. foreach must visit entries in both.
   $recoveryPlan = Get-Content -LiteralPath $planFile -Raw -Encoding UTF8 | ConvertFrom-Json
   foreach ($entry in $recoveryPlan) {
-    if ($entry.name -notin ($currentSkills + @(".puretokens-executor"))) { Fail "unknown recovery entry; retained backup" }
+    if ($entry.name -notin ($currentSkills + $obsoleteManagedSkills + @(".puretokens-executor"))) { Fail "unknown recovery entry; retained backup" }
     $destination = Join-Path $TargetRoot $entry.name
     $backup = Join-Path (Join-Path $StageRoot "backup") $entry.name
     if ($entry.action -eq "replace" -and (Test-Path -LiteralPath $backup)) {
@@ -473,6 +477,10 @@ function Restore-Transaction([string]$TargetRoot, [string]$StageRoot) {
         Remove-Item -LiteralPath $destination -Recurse -Force
       }
       Move-Item -LiteralPath $backup -Destination $destination
+    } elseif ($entry.action -eq "retire" -and (Test-Path -LiteralPath $backup)) {
+      if (-not (Test-InstallationEntry $destination)) {
+        Move-Item -LiteralPath $backup -Destination $destination
+      }
     } elseif ($entry.action -eq "create" -and -not (Test-Path -LiteralPath (Join-Path $StageRoot $entry.name))) {
       if (Test-InstallationEntry $destination) {
         Assert-OwnedInstallation $destination $entry.name (Join-Path (Join-Path $sourceRoot "skills") $entry.name)
@@ -584,7 +592,12 @@ try {
   foreach ($script in @("puretokens-skill-install.ps1", "puretokens-skill-fetch.ps1")) {
     Copy-Item -LiteralPath (Join-Path (Join-Path $sourceRoot "runtime") $script) -Destination $stageExecutor
   }
-  [PSCustomObject]@{ schemaVersion = 1; name = "puretokens-api-executor"; version = $releaseVersion; platform = (Get-ExecutorPlatform) } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stageExecutor "runtime.json") -Encoding utf8
+  $runtimeMeta = [ordered]@{ schemaVersion = 1; name = "puretokens-api-executor"; version = $releaseVersion; platform = (Get-ExecutorPlatform) }
+  $exclusiveHosts = @("qwen-code", "codebuddy-code", "factory-droid", "mimo-coder", "kimi-code", "pi", "oh-my-pi", "hermes", "evox", "octop", "qoder", "zcode", "grok-build", "workbuddy", "trae", "gemini-cli")
+  if ($HostId -and ($exclusiveHosts -contains $HostId) -and ($targetRoot -notmatch '[/\\]\.agents[/\\]skills$')) {
+    $runtimeMeta["defaultHost"] = $HostId
+  }
+  [PSCustomObject]$runtimeMeta | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stageExecutor "runtime.json") -Encoding utf8
   foreach ($name in ($currentSkills + @(".puretokens-executor"))) {
     $directory = Join-Path $stageRoot $name
     $result = Invoke-NativeExecutor $script:ownershipGuard @("install-inventory", "--directory", $directory, "--name", $name)
@@ -598,10 +611,27 @@ try {
     $action = if (Test-InstallationEntry (Join-Path $targetRoot $name)) { "replace" } else { "create" }
     $plan += [PSCustomObject]@{ name = $name; action = $action }
   }
+  foreach ($name in $obsoleteManagedSkills) {
+    $obsoletePath = Join-Path $targetRoot $name
+    if (Test-Path -LiteralPath $obsoletePath -PathType Container) {
+      $check = Invoke-NativeExecutor $script:ownershipGuard @("install-verify", "--directory", $obsoletePath, "--name", $name)
+      if ($check.ExitCode -eq 0) {
+        $plan += [PSCustomObject]@{ name = $name; action = "retire" }
+      }
+    }
+  }
   $plan | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $stageRoot "plan.json") -Encoding utf8
   $script:installStage = "replace_files"
   foreach ($entry in $plan) {
     $destination = Join-Path $targetRoot $entry.name
+    if ($entry.action -eq "retire") {
+      $check = Invoke-NativeExecutor $script:ownershipGuard @("install-verify", "--directory", $destination, "--name", $entry.name)
+      if ($check.ExitCode -eq 0) {
+        $script:installedFilesChanged = "unknown"
+        Move-Item -LiteralPath $destination -Destination (Join-Path (Join-Path $stageRoot "backup") $entry.name)
+      }
+      continue
+    }
     if ($entry.action -eq "replace") {
       Assert-OwnedInstallation $destination $entry.name (Join-Path (Join-Path $sourceRoot "skills") $entry.name)
       $script:installedFilesChanged = "unknown"

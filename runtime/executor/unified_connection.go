@@ -91,6 +91,9 @@ func tryUnifiedSwitchConnection(host string) (string, bool, error) {
 	if os.IsNotExist(err) {
 		return "", false, nil
 	}
+	if isCredentialPermissionError(err) {
+		return "", true, err
+	}
 	if err != nil || !info.Mode().IsRegular() || !singleLinkFile(path, info) {
 		return "", true, clientFormatFailure()
 	}
@@ -98,10 +101,16 @@ func tryUnifiedSwitchConnection(host string) (string, bool, error) {
 		return "", true, clientFormatFailure()
 	}
 	if err := checkClientFile(path); err != nil {
+		if isCredentialPermissionError(err) {
+			return "", true, err
+		}
 		return "", true, clientFormatFailure()
 	}
 	raw, err := readBoundedFile(path, unifiedConnectionMaxBytes)
 	if err != nil {
+		if isCredentialPermissionError(err) {
+			return "", true, err
+		}
 		return "", true, clientFormatFailure()
 	}
 	defer clear(raw)
@@ -163,6 +172,68 @@ func validUnifiedAPIKey(key string) bool {
 	return true
 }
 
+var isInteractiveTerminalFunc = isInteractiveTerminal
+
+var interactiveHostAliases = map[string]string{
+	"claude code":    "claude-code",
+	"克劳德代码":          "claude-code",
+	"claude desktop": "claude-desktop",
+	"claude 桌面":      "claude-desktop",
+	"claude桌面":       "claude-desktop",
+	"claude桌面版":      "claude-desktop",
+	"claude 桌面版":     "claude-desktop",
+	"克劳德桌面":          "claude-desktop",
+	"chatgpt":        "codex",
+	"deepseek":       "deepseek-harness",
+	"深度求索":           "deepseek-harness",
+	"gemini":         "gemini-cli",
+	"gemini cli":     "gemini-cli",
+	"qwen":           "qwen-code",
+	"通义":             "qwen-code",
+	"通义千问":           "qwen-code",
+	"千问":             "qwen-code",
+	"kimi":           "kimi-code",
+	"月之暗面":           "kimi-code",
+	"minimax":        "minimax-code",
+	"海螺":             "minimax-code",
+	"vs code":        "vscode",
+	"copilot":        "copilot-cli",
+	"copilot cli":    "copilot-cli",
+	"codebuddy":      "codebuddy-code",
+}
+
+func normalizeInteractiveHostInput(raw string) (string, bool) {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return "custom", true
+	}
+	lower := strings.ToLower(trimmed)
+	if mapped, ok := interactiveHostAliases[lower]; ok {
+		return mapped, true
+	}
+	var b strings.Builder
+	lastDash := false
+	for _, r := range lower {
+		switch {
+		case (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9'):
+			b.WriteRune(r)
+			lastDash = false
+		case r == '-' || r == '_' || r == ' ' || r == '.' || r == '/':
+			if b.Len() > 0 && !lastDash {
+				b.WriteByte('-')
+				lastDash = true
+			}
+		default:
+			return "", false
+		}
+	}
+	candidate := strings.Trim(b.String(), "-")
+	if !unifiedHostIDPattern.MatchString(candidate) {
+		return "", false
+	}
+	return candidate, true
+}
+
 // runUnifiedAuthCommand lets users directly manage their own per-host unified
 // connection file (~/.puretokens/connections/<host>.json) from a local terminal
 // without requiring Pure Tokens Switch. Keys are read only from stdin (never
@@ -176,7 +247,37 @@ func runUnifiedAuthCommand(args []string, input io.Reader, output io.Writer) err
 	fs := flag.NewFlagSet("auth "+action, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	host := fs.String("host", "", "")
-	if err := fs.Parse(args[1:]); err != nil || len(fs.Args()) != 0 || !unifiedHostIDPattern.MatchString(*host) {
+	if err := fs.Parse(args[1:]); err != nil || len(fs.Args()) != 0 {
+		writeJSON(output, map[string]any{"ok": false, "command": "auth", "action": action, "error_message": "Provide a valid --host <host-id> (lowercase letters, digits, hyphens). Never pass API keys on the command line."})
+		return errors.New("invalid auth arguments")
+	}
+	interactive := input != nil && isInteractiveTerminalFunc(input)
+	var stdinReader *bufio.Reader
+	if action == "set" && *host == "" && interactive {
+		stdinReader = bufio.NewReader(io.LimitReader(input, 8192))
+		resolvedHost := ""
+		for attempt := 0; attempt < 2; attempt++ {
+			if attempt == 0 {
+				fmt.Fprint(os.Stderr, "Client / host ID (e.g. codex, claude-code, or custom English name; Enter for \"custom\"): ")
+			} else {
+				fmt.Fprint(os.Stderr, "Please use lowercase English/pinyin letters, digits, or hyphens (e.g. my-client), or press Enter for \"custom\": ")
+			}
+			line, readErr := stdinReader.ReadString('\n')
+			if readErr != nil && !errors.Is(readErr, io.EOF) {
+				writeJSON(output, map[string]any{"ok": false, "command": "auth", "action": "set", "error_message": "Could not read host ID from stdin."})
+				return readErr
+			}
+			if normalized, ok := normalizeInteractiveHostInput(line); ok {
+				resolvedHost = normalized
+				break
+			}
+			if errors.Is(readErr, io.EOF) {
+				break
+			}
+		}
+		*host = resolvedHost
+	}
+	if !unifiedHostIDPattern.MatchString(*host) {
 		writeJSON(output, map[string]any{"ok": false, "command": "auth", "action": action, "error_message": "Provide a valid --host <host-id> (lowercase letters, digits, hyphens). Never pass API keys on the command line."})
 		return errors.New("invalid auth arguments")
 	}
@@ -214,11 +315,13 @@ func runUnifiedAuthCommand(args []string, input io.Reader, output io.Writer) err
 			writeJSON(output, map[string]any{"ok": false, "command": "auth", "action": "set", "host": *host, "error_message": "Provide the Pure Tokens API key on stdin."})
 			return errors.New("missing stdin")
 		}
-		interactive := isInteractiveTerminal(input)
 		if interactive {
 			fmt.Fprintf(os.Stderr, "Paste your Pure Tokens API key for %s and press Enter: ", *host)
 		}
-		reader := bufio.NewReader(io.LimitReader(input, 8192))
+		reader := stdinReader
+		if reader == nil {
+			reader = bufio.NewReader(io.LimitReader(input, 8192))
+		}
 		line, err := reader.ReadString('\n')
 		if err != nil && !errors.Is(err, io.EOF) {
 			writeJSON(output, map[string]any{"ok": false, "command": "auth", "action": "set", "host": *host, "error_message": "Could not read API key from stdin."})
@@ -290,7 +393,7 @@ func runUnifiedAuthCommand(args []string, input io.Reader, output io.Writer) err
 		cleanup = false
 		writeJSON(output, map[string]any{"ok": true, "command": "auth", "action": "set", "host": *host, "configured": true, "path": path})
 		if interactive {
-			fmt.Fprintf(os.Stderr, "Saved Pure Tokens connection for %q (0600). You can now use Pure Tokens Skills in this client.\n", *host)
+			fmt.Fprintf(os.Stderr, "Saved Pure Tokens connection for --host %s (0600). You can now use Pure Tokens Skills in this client.\n", *host)
 		}
 		return nil
 	default:

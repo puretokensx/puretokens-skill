@@ -119,10 +119,16 @@ func readClientBytes(path string) ([]byte, error) {
 		return nil, err
 	}
 	before, err := os.Lstat(path)
+	if isCredentialPermissionError(err) {
+		return nil, err
+	}
 	if err != nil || !singleLinkFile(path, before) {
 		return nil, clientFormatFailure()
 	}
 	file, err := os.Open(path)
+	if isCredentialPermissionError(err) {
+		return nil, err
+	}
 	if err != nil {
 		return nil, clientFormatFailure()
 	}

@@ -8,7 +8,7 @@
 
 Official Skills for checking a Pure Tokens connection, balance and model catalog, generating images, videos or audio, evaluating text with Jev, and producing text embeddings or relevance rankings.
 
-Installation resolves the published stable release manifest, verifies checksums, and installs eleven self-contained Skills plus one zero-C-dependency native executor (`puretokens-api`) for the current platform. Because release version metadata is read from `runtime.json` rather than baked into the binary, updates that only touch Skill instructions or model profiles download the compact `skills.zip` bundle (~794 KB) whenever the installed executor matches `executorSha256`. Priority real-host focus is on five flagship clients — **ChatGPT (`codex`)**, **Claude Desktop (`claude-desktop`)**, **DeepSeek Harness (`deepseek-harness`)**, **ZCode (`zcode`)**, and **OpenCode (`opencode`)** — while the remaining registered hosts stay supported via generic rules. See `references/unified-connection-contract.md` and `references/switch-skill-compatibility.md` for connection and session requirements.
+Installation resolves the published stable release manifest, verifies checksums, and installs ten Skills plus one zero-C-dependency native executor (`puretokens-api`) for the current platform, with shared host and delivery references centralized in `puretokens-update/references/`. Because release version metadata is read from `runtime.json` rather than baked into the binary, updates that only touch Skill instructions or model profiles download the compact `skills.zip` bundle whenever the installed executor matches `executorSha256`. Priority real-host focus is on five flagship clients — **ChatGPT (`codex`)**, **Claude Desktop (`claude-desktop`)**, **DeepSeek Harness (`deepseek-harness`)**, **ZCode (`zcode`)**, and **OpenCode (`opencode`)** — while the remaining registered hosts stay supported via generic rules. See `references/unified-connection-contract.md` and `references/switch-skill-compatibility.md` for connection and session requirements.
 
 ## Agent-assisted installation
 
@@ -28,19 +28,23 @@ Install or update the official Pure Tokens Skills from https://github.com/pureto
 
 ```text
 安装或更新当前客户端的 Pure Tokens 官方 Skills，告知结果。
-从下方稳定 API 选择 puretokens-skill-fetch.sh／puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 下载资产 url，校验 size 和 digest 后在本地执行 install：
+优先从 GitHub 稳定 API 选择 puretokens-skill-fetch.sh／puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 下载资产 url，校验 size 和 digest 后本地执行 install：
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
+仅当 GitHub 超时或连接失败时，改从官方镜像下载 release-manifest.json 与 fetch 脚本，校验 sha256 后本地 install（权限／TLS／校验失败停止）：
+https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
 ### English installation prompt
 
 ```text
 Install/update Pure Tokens Skills for this client and report the result.
-From the stable API below, select puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1. Download its asset url with Accept: application/octet-stream, verify size and digest, then run install locally:
+Prefer puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1 from the GitHub stable API; download its asset url with Accept: application/octet-stream, verify size and digest, then run install locally:
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
+Only on GitHub timeout or connection failure, fall back to the official mirror for release-manifest.json and the fetch script, verify sha256, then run install (stop on permission, TLS, or checksum failure):
+https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
-Bootstrap uses the anonymous official GitHub Releases API and the unique uploaded stable fetch asset, with exact repository URL, size and SHA-256 digest verification before execution. See [official release downloads](skills/puretokens-update/references/release-download.md). No GitHub Token is required. Installed copies in `.puretokens-executor` provide check-update and update. Never pipe remote content into a shell or fall back to `main`, source archives or unverified mirrors. Fetch resolves `release-manifest.json` exclusively from GitHub, reuses verified bootstrap metadata within the invocation, and keeps a working GitHub asset API route after HTTP 502/503/504 recovery. Permission, TLS, 4xx/429 and checksum failures always stop.
+Bootstrap uses the anonymous official GitHub Releases API and the unique uploaded stable fetch asset, with exact repository URL, size and SHA-256 digest verification before execution; only on GitHub `timeout`, `dns_failure`, or `connection_failure` may `release-manifest.json` or pinned assets fall back once to the official mirror (`https://console.puretokensx.com/releases/puretokens-skill`), still verifying checksums against the manifest. See [official release downloads](skills/puretokens-update/references/release-download.md). No GitHub Token is required. Installed copies in `.puretokens-executor` provide check-update and update. Never pipe remote content into a shell or fall back to `main`, source archives or unverified mirrors. Fetch reuses verified bootstrap metadata within the invocation, and keeps a working GitHub asset API route after HTTP 502/503/504 recovery. Permission, TLS, 4xx/429 and checksum failures always stop.
 
 When neither host nor target is already confirmed, omit them. Fetch examines at most eight direct launcher processes, reading names and parent IDs only; a direct native `codex` or `opencode` can select its registered host. Unknown interpreters/editors stop detection, including Node, Electron/VS Code and ambiguous Claude launchers. `detect-host` is an offline, read-only diagnostic, not a generation preflight. Unconfirmed detection stops before release downloads or installation writes with `current_host_unconfirmed`; ask only for the missing client and run once with `--host` / `-Host`. Older fetch versions may also require that explicit selection. Preserve any confirmed host and custom target; Octop requires an explicit workspace target. Detection does not verify credentials, API support, a selected chat model or attachment delivery.
 
@@ -54,7 +58,6 @@ For missing files, local changes or interrupted installation, request a read-onl
 
 | Skill | Purpose |
 | --- | --- |
-| `puretokens-connection` | Verify the fixed Pure Tokens API identity without exposing configuration. |
 | `puretokens-balance` | Check account wallet balance or the current Key's remaining allowance in USD. |
 | `puretokens-models` | Read the authenticated current model catalog and declared capabilities. |
 | `puretokens-image` | Generate images and perform declared image edits. |
@@ -63,7 +66,7 @@ For missing files, local changes or interrupted installation, request a read-onl
 | `puretokens-evaluate` | Classify text, score against ordered criteria, or make yes/no judgments with Jev. |
 | `puretokens-embedding` | Save embeddings for explicitly supplied texts into a new JSONL file. |
 | `puretokens-rerank` | Save query-to-candidate relevance rankings into a new JSON file with original indexes and scores. |
-| `puretokens-update` | Local product introduction, getting-started and usage help, connection verification, and safe Skill synchronization. |
+| `puretokens-update` | Local product introduction, getting-started and usage help, fixed-API identity (`connection`), connection verification (`init`), and safe Skill synchronization. |
 | `puretokens-switch-pack` | Author and package Pure Tokens Switch v2.0/v1.0 open project packages (`mv`, `comic_drama`, `short_film`, `merge` / `.zip`) without Python. |
 
 ## How direct API generation works
@@ -227,7 +230,7 @@ The selected installed profile governs ordinary requests. An explicit authentica
 <!-- media-model-catalog:start -->
 ## Media model catalog
 
-Synchronized with the base model catalog: 2026-12-03T02:33:44.074Z.
+Synchronized with the base model catalog: 2026-12-12T01:16:01.261Z.
 
 This list is an installed selection aid, not a per-request authorization check. Ordinary generation reads only the selected profile; live discovery is limited to explicit requests, profile gaps or rejection diagnosis. Reviewed local compatibility supplements are separately sourced.
 
@@ -242,6 +245,7 @@ README is generated only from base-catalog models with explicit image/video capa
 | `gemini-3.0-pro-image` | Google | Exact ID only | Image generation | `Use gemini-3.0-pro-image to generate an image.` |
 | `gemini-3.1-flash-image` | Google | Exact ID only | Image generation | `Use gemini-3.1-flash-image to generate an image.` |
 | `gemini-nano-banana-2.1` | Google | Exact ID only | Image generation | `Use gemini-nano-banana-2.1 to generate an image.` |
+| `gemini-nano-banana-3` | Google | Exact ID only | Image generation | `Use gemini-nano-banana-3 to generate an image.` |
 | `gpt-image-2` | OpenAI | `image2` | Image generation | `Use gpt-image-2 to generate an image.` |
 | `gpt-image-2.5` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2.5 to generate an image.` |
 | `gpt-image-2.5-flare` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2.5-flare to generate an image.` |
@@ -267,6 +271,8 @@ README is generated only from base-catalog models with explicit image/video capa
 | --- | --- | --- | --- | --- |
 | `grok-imagine-video` | xAI | `grok video` | Video generation | `Use grok-imagine-video to generate a video.` |
 | `grok-imagine-video-1.5-preview` | xAI | Exact ID only | Video generation | `Use grok-imagine-video-1.5-preview to generate a short video.` |
+| `happywan` | Alibaba | Exact ID only | Video generation | `Use happywan to generate a short video.` |
+| `happywan-prime` | Alibaba | Exact ID only | Video generation | `Use happywan-prime to generate a short video.` |
 | `kling-video-motion-control-v2.6` | Kling | Exact ID only | Video generation | `Use kling-video-motion-control-v2.6 to generate a short video.` |
 | `kling-video-motion-control-v3.0` | Kling | Exact ID only | Video generation | `Use kling-video-motion-control-v3.0 to generate a short video.` |
 | `kling-video-v3` | Kling | Exact ID only | Video generation | `Use kling-video-v3 to generate a short video.` |
@@ -280,6 +286,7 @@ README is generated only from base-catalog models with explicit image/video capa
 | `seedance-2.0-fast` | ByteDance | Exact ID only | Video generation | `Use seedance-2.0-fast to generate a video.` |
 | `seedance-2.0-mini` | ByteDance | Exact ID only | Video generation | `Use seedance-2.0-mini to generate a video.` |
 | `seedance-2.5` | ByteDance | Exact ID only | Video generation | `Use seedance-2.5 to generate a video.` |
+| `seedance-2.5-flash` | ByteDance | Exact ID only | Video generation | `Use seedance-2.5-flash to generate a short video.` |
 | `Super Vega 1.0-lite` | Tencent Cloud | Exact ID only | Video generation | `Use Super Vega 1.0-lite to generate a short video.` |
 | `Super Vega 1.0-pro` | Tencent Cloud | Exact ID only | Video generation | `Use Super Vega 1.0-pro to generate a short video.` |
 | `Super Vega 1.0-pro-fast` | Tencent Cloud | Exact ID only | Video generation | `Use Super Vega 1.0-pro-fast to generate a short video.` |
@@ -345,14 +352,15 @@ npm run release:validate
 
 Maintain shared guidance in `references/desktop-hosts.md`,
 `references/skill-fragments/host-binding.md` and the host registry, then run
-`npm run docs:sync-guidance`. It produces a short host index, per-host execution
-references and conditional delivery references in ten self-contained Skills.
-The common delivery protocol is stored once per Skill, not repeated per host.
+`npm run docs:sync-guidance`. It generates the short host index, per-host
+execution references and conditional delivery references once under
+`skills/puretokens-update/references/` so all Skills stay compact while sharing
+consistent host-binding headers and entrypoint hashes.
 The engineering gate checks generated content, nested packaged links and stale
 host files, while preserving explicit host binding and entrypoint hashes.
 No user runtime is added.
 
-PNG/JPEG download and reuse validate pixel data with a 33,554,432-pixel decode
+PNG/JPEG download and reuse validate pixel data with a 71,303,168-pixel decode
 limit. WebP checks complete containers and nonempty image chunks, not full
 codec decoding. Model queries and submissions share combination rules; live
 queries do not rewrite profiles or automatically relax installed enum/range

@@ -20,10 +20,12 @@ const inventoryFile = ".puretokens-managed.json"
 const inventoryFormat = "puretokens-managed-files-v1"
 
 var currentSkillNames = []string{
-	"puretokens-balance", "puretokens-connection", "puretokens-models",
+	"puretokens-balance", "puretokens-models",
 	"puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate",
 	"puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack",
 }
+
+var obsoleteSkillNames = []string{"puretokens-connection"}
 
 var installationNames = append(append([]string{}, currentSkillNames...), ".puretokens-executor")
 
@@ -72,7 +74,7 @@ func runInstallationGuard(args []string, output io.Writer) error {
 		}
 		return nil
 	}
-	if !validInstallationName(*name) {
+	if !validInstallationName(*name) && !((args[0] == "install-verify" || args[0] == "install-repair-verify") && validObsoleteName(*name)) {
 		return fail()
 	}
 	actual, err := installationTree(*directory, *name)
@@ -279,7 +281,7 @@ func verifyInstallationTransaction(stage, target, source string) error {
 				return err
 			}
 			for _, backup := range backups {
-				if !validInstallationName(backup.Name()) || backup.Type()&os.ModeSymlink != 0 {
+				if (!validInstallationName(backup.Name()) && !validObsoleteName(backup.Name())) || backup.Type()&os.ModeSymlink != 0 {
 					return errors.New("unknown backup")
 				}
 				actual, err := installationTree(filepath.Join(path, backup.Name()), backup.Name())
@@ -326,7 +328,9 @@ func verifyInstallationTransaction(stage, target, source string) error {
 	}
 	seen := map[string]bool{}
 	for _, entry := range plan {
-		if !validInstallationName(entry.Name) || seen[entry.Name] || (entry.Action != "create" && entry.Action != "replace") {
+		validAction := (validInstallationName(entry.Name) && (entry.Action == "create" || entry.Action == "replace")) ||
+			(validObsoleteName(entry.Name) && entry.Action == "retire")
+		if !validAction || seen[entry.Name] {
 			return errors.New("unknown recovery entry")
 		}
 		seen[entry.Name] = true
@@ -362,7 +366,7 @@ func verifyInstallationTransaction(stage, target, source string) error {
 				return errors.New("unplanned backup")
 			}
 			for _, entry := range plan {
-				if entry.Name == backup.Name() && entry.Action != "replace" {
+				if entry.Name == backup.Name() && entry.Action != "replace" && entry.Action != "retire" {
 					return errors.New("unexpected backup action")
 				}
 			}
@@ -374,6 +378,15 @@ func verifyInstallationTransaction(stage, target, source string) error {
 func validInstallationName(name string) bool {
 	for _, managed := range installationNames {
 		if name == managed {
+			return true
+		}
+	}
+	return false
+}
+
+func validObsoleteName(name string) bool {
+	for _, obsolete := range obsoleteSkillNames {
+		if name == obsolete {
 			return true
 		}
 	}

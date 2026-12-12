@@ -24,6 +24,11 @@ import (
 )
 
 const maxAudioInput = 8 << 20
+
+var (
+	errAudioAttachmentTooLarge         = errors.New("audio attachment exceeds 8 MiB limit")
+	errAudioAttachmentPermissionDenied = errors.New("audio attachment permission denied")
+)
 const maxAudioOutput = 16 << 20
 const maxAudioRequest = 64 << 10
 
@@ -398,10 +403,19 @@ func prepareAudioBody(request audioRequest) ([]byte, string, error) {
 		return data, "application/json", err
 	}
 	before, err := os.Lstat(request.File)
-	if err != nil || !before.Mode().IsRegular() || before.Size() < 1 || before.Size() > maxAudioInput {
+	if isCredentialPermissionError(err) {
+		return nil, "", errAudioAttachmentPermissionDenied
+	}
+	if err != nil || !before.Mode().IsRegular() || before.Size() < 1 {
 		return nil, "", errors.New("invalid audio attachment")
 	}
+	if before.Size() > maxAudioInput {
+		return nil, "", errAudioAttachmentTooLarge
+	}
 	file, err := os.Open(request.File)
+	if isCredentialPermissionError(err) {
+		return nil, "", errAudioAttachmentPermissionDenied
+	}
 	if err != nil {
 		return nil, "", err
 	}
@@ -479,6 +493,12 @@ func runAudioCommand(output io.Writer, svc service, host, file string) error {
 	}
 	body, contentType, err := prepareAudioBody(request)
 	if err != nil {
+		if errors.Is(err, errAudioAttachmentPermissionDenied) {
+			return fail("audio_request_invalid", "The client sandbox or operating system denied read access to the specified recording; approve host execution or move the file to an accessible directory before retrying. No API request was sent.")
+		}
+		if errors.Is(err, errAudioAttachmentTooLarge) {
+			return fail("audio_request_invalid", "The specified recording exceeds the 8 MiB audio upload limit; compress or split the recording under 8 MiB before retrying. No API request was sent.")
+		}
 		return fail("audio_request_invalid", "The specified recording is unavailable, changed, oversized or not a supported complete audio file. No API request was sent.")
 	}
 	// Reserve the writable output before any network request.
@@ -527,14 +547,15 @@ func executeAudio(output io.Writer, svc service, request audioRequest, body []by
 	defer finishRequestTiming()
 	response, err := fixedClient(svc.client).Do(req)
 	svc.support.observeResponse(response)
-	failure := func(outcome, phase, code, message string, status int, apiCode string) error {
+	failure := func(outcome, phase, code, message string, status int, apiCode string, networkErr bool) error {
 		result := audioFailure(outcome, phase, code, message, status)
 		result.Operation, result.Model, result.APIErrorCode = request.Operation, request.Model, apiCode
+		result.NextAction = mergeSyncFailureAction(apiCode, status, networkErr, result.NextAction)
 		writeJSON(output, result)
 		return errors.New("audio request did not complete")
 	}
 	if err != nil {
-		return failure("unknown", "submission", "audio_request_failed", "The synchronous audio response was not received. Processing and charges are unknown.", 0, "")
+		return failure("unknown", "submission", "audio_request_failed", "The synchronous audio response was not received. Processing and charges are unknown.", 0, "", true)
 	}
 	defer response.Body.Close()
 	if response.StatusCode < 200 || response.StatusCode >= 300 {
@@ -547,7 +568,7 @@ func executeAudio(output io.Writer, svc service, request audioRequest, body []by
 		if message == "" {
 			message = "The audio request did not return a verified result."
 		}
-		return failure(outcome, "submission", "audio_request_failed", message, response.StatusCode, code)
+		return failure(outcome, "submission", "audio_request_failed", message, response.StatusCode, code, false)
 	}
 	limit := maxAudioOutput
 	if request.Operation == "transcribe" {
@@ -558,7 +579,7 @@ func executeAudio(output io.Writer, svc service, request audioRequest, body []by
 	finishVerificationTiming := svc.timePhase("verification")
 	defer finishVerificationTiming()
 	invalid := func() error {
-		return failure("unknown", "submission", "audio_response_invalid", "The audio response could not be verified. This does not prove that processing failed or that no charge occurred.", response.StatusCode, "")
+		return failure("unknown", "submission", "audio_response_invalid", "The audio response could not be verified. This does not prove that processing failed or that no charge occurred.", response.StatusCode, "", false)
 	}
 	if readErr != nil || len(data) > limit || len(data) == 0 {
 		return invalid()
@@ -606,20 +627,20 @@ func executeAudio(output io.Writer, svc service, request audioRequest, body []by
 			return invalid()
 		}
 		if _, err = file.Write(data); err != nil {
-			return failure("accepted", "content", "audio_output_unavailable", "Audio was received but could not be saved. Do not generate it again automatically.", response.StatusCode, "")
+			return failure("accepted", "content", "audio_output_unavailable", "Audio was received but could not be saved. Do not generate it again automatically.", response.StatusCode, "", false)
 		}
 		if err = file.Close(); err != nil {
-			return failure("accepted", "content", "audio_output_unavailable", "Audio was received but could not be finalized.", response.StatusCode, "")
+			return failure("accepted", "content", "audio_output_unavailable", "Audio was received but could not be finalized.", response.StatusCode, "", false)
 		}
 		name := "puretokens-audio-" + strings.TrimPrefix(filepath.Base(file.Name()), ".puretokens-audio-part-") + "." + request.ResponseFormat
 		destination := filepath.Join(request.OutputDir, name)
 		if err := copyDownloadExclusive(file.Name(), destination); err != nil {
-			return failure("accepted", "content", "audio_output_unavailable", "Audio was received but could not be finalized without overwriting a file.", response.StatusCode, "")
+			return failure("accepted", "content", "audio_output_unavailable", "Audio was received but could not be finalized without overwriting a file.", response.StatusCode, "", false)
 		}
 		digest := sha256.Sum256(data)
 		check, err := readBoundedFile(destination, maxAudioOutput)
 		if err != nil || !bytes.Equal(check, data) {
-			return failure("accepted", "content", "audio_output_unavailable", "The saved audio file could not be verified; do not regenerate automatically.", response.StatusCode, "")
+			return failure("accepted", "content", "audio_output_unavailable", "The saved audio file could not be verified; do not regenerate automatically.", response.StatusCode, "", false)
 		}
 		result.Artifact = &audioArtifact{Path: destination, SHA256: hex.EncodeToString(digest[:]), Bytes: len(data), MediaType: audioMIME(request.ResponseFormat)}
 		result.NextStep, result.DeliveryStatus = "deliver", "downloaded"

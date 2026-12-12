@@ -11,7 +11,6 @@ import { collectSkillRecords, repositoryRoot, validateRepository } from "../scri
 const execFile = promisify(execFileCallback);
 const skillNames = [
   "puretokens-balance",
-  "puretokens-connection",
   "puretokens-models",
   "puretokens-image",
   "puretokens-video",
@@ -261,12 +260,13 @@ test("the public install prompt remains extractable in both README files", async
     assert.ok(complete.every(Boolean), "both complete prompts must remain copyable");
     for (const prompt of complete) {
       assert.ok(prompt.includes("https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest"));
+      assert.ok(prompt.includes("https://console.puretokensx.com/releases/puretokens-skill/latest/"));
       assert.ok(prompt.includes("Accept: application/octet-stream") && prompt.includes("digest"));
       assert.ok(prompt.includes("puretokens-skill-fetch.sh") && prompt.includes("puretokens-skill-fetch.ps1"));
       assert.ok(prompt.includes("install"));
       assert.doesNotMatch(prompt, /--host codex|-Host codex/);
     }
-    assert.ok(complete[0].length <= 300 && complete[1].length <= 600, "copyable prompts should contain only the task and bootstrap entry");
+    assert.ok(complete[0].length <= 450 && complete[1].length <= 650, "copyable prompts should contain only the task and bootstrap entry");
     if (prompts) assert.deepEqual(complete, prompts, "permission/continuation instructions must not drift between READMEs");
     prompts = complete;
   }

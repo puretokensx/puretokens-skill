@@ -5,15 +5,15 @@ description: 当前宿主使用 Pure Tokens 连接，用户要求文字配音、
 
 # Pure Tokens Audio
 
-宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 puretokens-connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
+宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
 
 ## 标准主流程
 
-1. **绑定宿主与分流协议**：固定 `--host <id>`；普通配音／转写／音效／ElevenLabs `music_sync` 走同步 `audio`；StepFun 音乐走异步 `kind=music`（读 [音乐指南](references/music-usage.md)）；`gemini-3.8-flash-tts`／`lyria-3.5`／`lyria-3-pro-preview` 走异步 `kind=audio_task`（读 [异步指南](references/async-audio-usage.md)）。
-2. **读 profile 并写请求**：只读 `references/profiles/<精确模型>.json`（选型才读 [索引](references/model-index.json)），写权限受限的绝对路径 UTF-8 JSON（生成音频填现有可写 `output_dir`，转写不填）。
-3. **执行一次**：调用 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`）运行 `audio --host <host> --request <文件>`（同步最多 90 秒，无轮询／自动重试）或异步 `submit` 后按 `next_command` 续接，清理临时请求文件。
-4. **交付结果**：转写直接展示 `result.text`；音频按宿主可用方式交接 `artifact.path` 原文件（[客户端交付](references/host-delivery.md)），异步音乐实际交接后执行 `delivered`。
-
+1. **分流协议与省读**：默认模型已内联（配音 `stepaudio-2.5-tts` 默认音色 `cixingnansheng`/MP3、转写 `stepaudio-2.5-asr`、音效 `stepaudio-3-gen-preview`、StepFun 音乐 `stepaudio-3-music-preview`；非中文／多语种配音可按需选用 `eleven_multilingual_v2`、`eleven_v3` 或 `gemini-3.8-flash-tts`，先读对应 profile），常规默认请求无需先读 profile；查其他模型／高级参数只读 `references/profiles/<精确模型>.json`（选型才读 [索引](references/model-index.json)）。StepFun 音乐走异步 `kind=music`（读 [音乐指南](references/music-usage.md)）；`gemini-3.8-flash-tts`／`lyria-3.5`／`lyria-3-pro-preview` 走异步 `kind=audio_task`（读 [异步指南](references/async-audio-usage.md)）；ElevenLabs 规则见 [专用指南](references/elevenlabs-usage.md)。
+2. **执行一次**：调用原生执行器 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`），唯一传输固定 `https://api.puretokensx.com`（不读配置、不索 Key、不回退其他工具或 Skill）。写权限受限的绝对路径 UTF-8 JSON（生成音频填现有可写 `output_dir`，转写不填），传 `--delete-request` 自动清理临时文件：
+   - 同步操作：`audio --host <host> --request <文件> --delete-request`（单次 POST 固定 `/v1/audio/speech`、`/transcriptions`、`/generate`，最多 90 秒，无轮询／重试）。
+   - 异步音乐／`audio_task`：一步式 `generate --host <host> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--record <路径>`；提交后自动落盘并等待首个 90 秒窗口自动取回，未完成时按 `next_command` 用 `resume` 续接）。
+3. **如实交付**：转写直接展示 `result.text`；音频按宿主可用方式交接 `artifact.path` 原文件（[客户端交付](../puretokens-update/references/host-delivery.md)），异步任务实际交接后执行 `delivered`。
 
 ## 需求与操作
 
@@ -25,22 +25,16 @@ description: 当前宿主使用 Pure Tokens 连接，用户要求文字配音、
 | 音效／声音场景 | `audio`；`operation=generate` | 同步；一次请求最多90秒 | 仅已有文件 `audio-verify` 后重新交接；无任务查询 |
 | ElevenLabs 音乐 | `audio`；`operation=music_sync` | 同步；一次请求最多90秒 | 仅已有文件 `audio-verify` 后重新交接；无任务查询 |
 | 指定音色变声 | `audio`；`operation=voice_change` | 同步；一次请求最多90秒 | 仅已有文件 `audio-verify` 后重新交接；无任务查询 |
-| StepFun 纯音乐／歌曲 | `submit`；`kind=music` | 异步；先回执，再独立等待／下载 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
-| Gemini 配音／Lyria 音乐 | `submit`；`kind=audio_task` | 异步；先回执，再独立等待／下载 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
+| StepFun 纯音乐／歌曲 | `generate`；`kind=music` | 异步；一步提交并有界等待90秒自动取回 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
+| Gemini 配音／Lyria 音乐 | `generate`；`kind=audio_task` | 异步；一步提交并有界等待90秒自动取回 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
 
 下载回执本身不等于交接；按当前宿主能力优先原生附件（`attached`）或对话内渲染（`rendered_inline`），无媒体输出工具的终端会话给出已校验绝对路径（`path_presented`）且不冒充附件；文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。
 <!-- /generated:operations -->
 
-克隆声音、音频翻译、实时对话未接入，不用其他操作替代。用法／音色／写稿只读本地说明，不运行 init、doctor、models 或付费请求；查账户模型交给 puretokens-models。ElevenLabs 专用规则见 [专用指南](references/elevenlabs-usage.md)，各协议不可互换；404 等失败直接停止，不转网页。多个独立音频任务按 [组合流程](references/workflows.md) 逐项串行提交并交接，不在同一轮并发调用多个执行器。
-
-## 同步执行与边界
-
-1. 默认配音 `stepaudio-2.5-tts`（默认音色 `cixingnansheng`、MP3）、转写 `stepaudio-2.5-asr`、声音生成 `stepaudio-3-gen-preview`；保留配音原文与换行，不跨模型继承音色（`stepaudio-3-tts` 不继承旧音色），ElevenLabs 音色须明确有权使用。
-2. 仅缺用法才读 [请求示例](references/executor-usage.md)，与 profile 同轮读取；已读且仍有效的资料不重读。转写／变声只用本次可访问附件路径，无法获得就停止。
-3. 同步操作仅由原生执行器 POST 固定 `https://api.puretokensx.com/v1/audio/speech`、`/v1/audio/transcriptions`、`/v1/audio/generate`；不读／展示配置或索 Key，不新增 Node、Python、SDK、MCP、代理或浏览器传输，不回退其他 Skill。
+克隆声音、音频翻译、实时对话未接入，不替代；只问用法／写稿只读本地说明，查账户模型交给 puretokens-models；各协议不可互换，多个独立音频任务按 [组合流程](references/workflows.md) 逐项串行提交。保留配音原文与换行，不跨模型继承音色（`stepaudio-3-tts` 不继承旧音色），ElevenLabs 音色须明确有权使用；转写／变声只用本次可访问附件路径，无法获得就停止。
 
 ## 停止条件与按需说明
 
-- 已下载但交接失败按 [再次交付](references/executor-usage.md#结果与再次交付) 用 `audio-verify` 本地校验原文件后重交，不读凭据或联网；文件丢失不重生。
-- `not_submitted` 才可按 `validation` 本地修正一次拼装，不要求用户编辑 JSON；`unknown` 或 `accepted` 但保存失败不自动重发、不声称未扣费。超限或批量中断先说明限制并保留已完成项。
-- 普通请求不读取按需说明。结果优先交付实际附件或转写文本；失败只给一个有证据的下一步，不暴露原始响应或内部地址；解释含义读 [回执说明](references/receipt-guide.md)，模糊需求读 [场景指南](references/prompt-guide.md)，多步读 [组合流程](references/workflows.md)，契约见 `references/execution-contract.json`、`references/behavior-scenarios.json`。
+- 已下载但交接失败按 [再次交付](references/executor-usage.md#结果与再次交付) 用 `audio-verify` 本地校验原文件后重交（不读凭据／联网）；文件丢失不重生。
+- `not_submitted` 才可按 `validation` 本地修正一次拼装，不要求用户编辑 JSON；`unknown` 或 `accepted` 但保存失败不自动重发、不声称未扣费。
+- 普通请求不读取按需说明；已读且仍有效的资料不重读。结果优先交付实际附件或转写文本；失败只给一个有证据的下一步，仅缺用法才读 [请求示例](references/executor-usage.md)，解释含义读 [回执说明](references/receipt-guide.md)，模糊需求读 [场景指南](references/prompt-guide.md)，契约与异常见 `references/execution-contract.json`、`references/behavior-scenarios.json`。

@@ -89,6 +89,15 @@ func TestImagePayloadIntegrity(t *testing.T) {
 	}
 }
 
+func TestImageLimitsAccommodate8KSquare(t *testing.T) {
+	if 8192*8192 > maxDecodedImagePixels {
+		t.Fatalf("maxDecodedImagePixels=%d cannot decode 8192x8192 8K square images", maxDecodedImagePixels)
+	}
+	if maxImageBytes != 50<<20 {
+		t.Fatalf("expected 50 MiB maxImageBytes for 8K outputs, got %d", maxImageBytes)
+	}
+}
+
 func BenchmarkPNGIntegrity(b *testing.B) {
 	var encoded bytes.Buffer
 	// A generated bitmap fixture, never a downloaded user image.

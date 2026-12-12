@@ -480,7 +480,7 @@ test("console-origin balance exception does not change media transport or allow 
     Object.assign(changed.operations.read, patch);
     assert.ok(validate(changed).length > 0, JSON.stringify(patch));
   }
-  for (const kind of ["image", "video", "models", "connection"]) {
+  for (const kind of ["image", "video", "models"]) {
     const contract = await read(`skills/puretokens-${kind}/references/execution-contract.json`);
     assert.deepEqual(validate(contract), [], kind);
     contract.transport.fixedApiOrigin = "https://console.puretokensx.com";

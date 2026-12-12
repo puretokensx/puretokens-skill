@@ -40,7 +40,7 @@ func TestFailureGuidanceCategoriesAndTaskBoundaries(t *testing.T) {
 			t.Errorf("missing official wallet recharge link for %s", code)
 		}
 	}
-	for _, status := range []int{401, 402, 403, 429, 503} {
+	for _, status := range []int{401, 402, 403, 413, 429, 503} {
 		if apiErrorAction("", status) == "" {
 			t.Errorf("missing status guidance %d", status)
 		}
@@ -48,8 +48,31 @@ func TestFailureGuidanceCategoriesAndTaskBoundaries(t *testing.T) {
 	if !strings.Contains(apiErrorAction("", 402), "https://console.puretokensx.com/wallet") {
 		t.Fatal("HTTP 402 missing official wallet recharge link")
 	}
+	if !strings.Contains(apiErrorAction("", 413), "Compress or resize") || !strings.Contains(apiErrorAction("request_too_large", 413), "Compress or resize") {
+		t.Fatal("HTTP 413 / request_too_large missing actionable size guidance")
+	}
+	for _, code := range []string{"invalid_reference_media", "media_upload_ticket_error"} {
+		action := apiErrorAction(code, 400)
+		if !strings.Contains(action, "supported format and size limit") || !strings.Contains(action, "No task was created") {
+			t.Fatalf("%s missing actionable upload guidance: %s", code, action)
+		}
+	}
 	if strings.Contains(apiErrorAction("", 429), "recharge") {
 		t.Fatal("429 mistaken for balance failure")
+	}
+	if !strings.Contains(apiErrorAction("model_not_allowed", 403), "models --groups") {
+		t.Fatal("model_not_allowed missing models --groups lookup guidance")
+	}
+	if !strings.Contains(apiErrorAction("invalid_api_key", 401), "auth status") {
+		t.Fatal("invalid_api_key missing unified auth status/set troubleshooting hint")
+	}
+	sync402 := mergeSyncFailureAction("", 402, false, "Stop.")
+	if !strings.Contains(sync402, "https://console.puretokensx.com/wallet") || !strings.Contains(sync402, "Stop.") {
+		t.Fatalf("sync 402 missing recharge guidance or stop boundary: %s", sync402)
+	}
+	syncNet := mergeSyncFailureAction("", 0, true, "Stop.")
+	if !strings.Contains(syncNet, "outbound HTTPS") || !strings.Contains(syncNet, "Stop.") {
+		t.Fatalf("sync network failure missing HTTPS/proxy guidance: %s", syncNet)
 	}
 }
 

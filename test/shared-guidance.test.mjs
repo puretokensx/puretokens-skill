@@ -29,13 +29,13 @@ test("shipped host guidance does not retain pre-release availability claims", as
   assert.match(mapped, /compatible versions/);
   assert.match(mapped, /API\s+permission and real attachment delivery remain independent acceptance checks/);
   assert.match(mapped, /Missing legacy companion returns `active_connection_endpoint_unsupported`/);
-  for (const skill of registry.skills) {
-    const root = `${path.dirname(skill.entry)}/references`;
+  {
+    const root = "skills/puretokens-update/references";
     assert.equal(await read(`${root}/claude-mapped-connection.md`), mapped);
     for (const host of hosts) {
       const text = await read(`${root}/hosts/${host}.md`);
-      assert.doesNotMatch(text, stale, `${skill.name}/${host}`);
-      assert.match(text, /shipped in (?:Skills )?1\.0\.0/i, `${skill.name}/${host}`);
+      assert.doesNotMatch(text, stale, `puretokens-update/${host}`);
+      assert.match(text, /shipped in (?:Skills )?1\.0\.0/i, `puretokens-update/${host}`);
     }
   }
 });
@@ -58,33 +58,37 @@ test("shared guidance is generated, detects drift and synchronizes self-containe
   const mappedContract = (await readFile(mappedContractPath, "utf8")) + "\nSynthetic contract-sync fixture.\n";
   await writeFile(mappedContractPath, mappedContract);
   const drift = await syncSkillGuidance(root);
-  assert.equal(drift.filter(file => file.endsWith("/SKILL.md")).length, 11);
-  assert.equal(drift.filter(file => file.endsWith("/desktop-hosts.md")).length, 11);
-  assert.equal(drift.filter(file => file.endsWith("/claude-mapped-connection.md")).length, 11);
+  assert.equal(drift.filter(file => file.endsWith("/SKILL.md")).length, 9);
+  assert.equal(drift.filter(file => file.endsWith("/desktop-hosts.md")).length, 1);
+  assert.equal(drift.filter(file => file.endsWith("/claude-mapped-connection.md")).length, 1);
   assert.deepEqual(await syncSkillGuidance(root, { write: true }), drift);
   assert.deepEqual(await syncSkillGuidance(root), []);
   const registry = JSON.parse(await readFile(path.join(root, "skills/index.json"), "utf8"));
   for (const skill of registry.skills) {
     const text = await readFile(path.join(root, skill.entry), "utf8");
-    assert.ok(text.includes(next.trim()));
-    assert.equal(await readFile(path.join(root, path.dirname(skill.entry), "references/claude-mapped-connection.md"), "utf8"), mappedContract);
+    if (skill.name !== "puretokens-switch-pack") {
+      assert.ok(text.includes(next.trim()));
+    }
+    if (skill.name === "puretokens-update") {
+      assert.equal(await readFile(path.join(root, path.dirname(skill.entry), "references/claude-mapped-connection.md"), "utf8"), mappedContract);
+    }
     const manifest = JSON.parse(await readFile(path.join(root, skill.manifest), "utf8"));
     if (manifest.sourceSha256) assert.equal(manifest.sourceSha256, createHash("sha256").update(text).digest("hex"));
     assert.doesNotMatch(text, /\.\.\/\.\.\/references\/skill-fragments/);
   }
   const altered = [
-    "skills/puretokens-image/references/hosts/codex.md",
-    "skills/puretokens-image/references/delivery/vscode.md",
-    "skills/puretokens-audio/references/host-errors.md"
+    "skills/puretokens-update/references/hosts/codex.md",
+    "skills/puretokens-update/references/delivery/vscode.md",
+    "skills/puretokens-update/references/host-errors.md"
   ];
   for (const file of altered) await writeFile(path.join(root, file), "fixture drift\n");
-  const missing = "skills/puretokens-video/references/hosts/opencode.md";
+  const missing = "skills/puretokens-update/references/hosts/opencode.md";
   await rm(path.join(root, missing));
   assert.deepEqual((await syncSkillGuidance(root)).sort(), [...altered, missing].sort());
   await syncSkillGuidance(root, { write: true });
   assert.deepEqual(await syncSkillGuidance(root), []);
   for (const directory of ["hosts", "delivery"]) {
-    const stale = path.join(root, "skills/puretokens-image/references", directory, "retired-host.md");
+    const stale = path.join(root, "skills/puretokens-update/references", directory, "retired-host.md");
     await writeFile(stale, "unreviewed stale guidance\n");
     await assert.rejects(syncSkillGuidance(root), /unreviewed host reference/);
     assert.equal(await readFile(stale, "utf8"), "unreviewed stale guidance\n");
@@ -94,7 +98,7 @@ test("shared guidance is generated, detects drift and synchronizes self-containe
 
 test("installed host guides only link to packaged references", async () => {
   const registry = JSON.parse(await readFile(path.join(repositoryRoot, "skills/index.json"), "utf8"));
-  for (const skill of registry.skills) {
+  for (const skill of registry.skills.filter(item => item.name === "puretokens-update")) {
     const root = path.join(repositoryRoot, path.dirname(skill.entry), "references");
     const guides = ["desktop-hosts.md", "host-errors.md", "unsupported-hosts.md"];
     for (const directory of ["hosts", "delivery"]) {

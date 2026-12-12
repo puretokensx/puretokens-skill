@@ -5,20 +5,22 @@ description: 当用户要求为 Pure Tokens Switch（AI 漫剧）生成标准 `.
 
 # Pure Tokens Switch 标准创作与打包（`puretokens-switch-pack`）
 
-宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 puretokens-connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
-
 本 Skill 指导外部 Agent 按 Pure Tokens Switch（AI 漫剧）开放项目包规范（`v2.0`，兼容 `v1.0`）完成前期创作、资产清单编排与逐镜分镜撰写，并**统一打包输出标准 `<项目名>.zip` 压缩包**（根目录包含 `switch.manifest.json` 与 `assets/`）供用户一键导入 Switch。
 
 **本地零依赖边界**：本 Skill 是纯本地创作与清单打包流程，**零 Python 依赖**（不要求创作者安装 Python，不调用 `.py` 脚本），不读取宿主凭据，也不私自调用付费生图／生视频 API。缺失图片或音频一律标记 `"status": "to_generate"` 并写清 `gen_prompt` 与 `ref_asset_ids`，导入 Switch 后由内置纯 Rust 预检器校验并在画布自动连线批量补图、热回填与合成导出。
 
 ## 标准主流程
 
-1. **确认场景与模式**：提取项目类型（`mv`／`comic_drama`／`short_film`／`canvas`／`commercial`／`explainer`）、创作模式 `project.creation_mode`（`drama`／`mv`／`canvas`／`commercial`／`explainer`）、导入模式（`create`／`merge`）、画幅与全局画风（`project.style`），并盘点用户已有的本地图片／音频素材。
-2. **编写 `switch.manifest.json` 并整理 `assets/`**：严格对照 [Schema v2.0/v1.0](references/schema_v1.json)（新包推荐 `"schema_version": "2.0"`，兼容 `"1.0"`）组织 `project`（含可选 `default_models.{image,image_group,video,video_group,tts}`）、`assets`（角色多造型、场景、道具、关键帧、音频）与 `episodes[]`（含可选 `export_settings` 与逐镜 `shots[]`，支持单镜 `mood`、`gen_duration_sec`、`video_mode`、`video_model`、`video_group`），遵守下方四条高质量创作铁律。
-3. **本地结构自检并必须打包为 `<项目名>.zip`**：确认清单 UTF-8 合法、相对路径无越界（禁止绝对路径与 `..`）、全部 ID 引用闭环、DAG 无环且满足画布上限（≤300 节点、≤600 边），以及 `impact_words` 时间合法不叠字。随后**必须将项目根目录打包为标准 `<项目名>.zip`**（确保解压根目录直接包含 `switch.manifest.json` 与 `assets/`，禁止用 Python，也不再指导用户导入文件夹或裸 `switch.manifest.json`）：
+1. **按用户已有内容分流起点**：
+   - **零起点创作引导（尚无剧本／歌词／明确梗概）**：全程按用户当前对话语言引导与撰写对白／歌词（保留用户指定语种），不要直接盲编故事并立刻打包 `.zip`；先用一轮低门槛问答（最多 4 个带示例选项的问题）确认：**类型**（漫剧／音乐 MV／短片广告）、**题材或一句话想法**（没灵感时先主动给 3 个完整脑洞供挑选）、**画风与画幅**（如国漫厚涂／日系赛博／电影写实，`9:16` 或 `16:9`）、**体量与现有素材**（集数／大致时长，以及是否已有音频或参考图，无素材可全部标记 `to_generate`）。方向定下后，先输出简版「故事大纲 + 核心角色／场景 + 分镜节奏」确认或微调，再编写完整 `switch.manifest.json` 并打包 `.zip`。
+   - **明确授权自由发挥**（如“随便帮我原创一个示例漫剧包”）：不反问，直接原创完整高质量故事、角色、分镜并打包 `.zip`。
+   - **已有剧本／歌词／梗概或导出 `.zip`**：直接进入下方提取设定、编排清单与打包流程。
+2. **确认场景与模式**：提取项目类型（`mv`／`comic_drama`／`short_film`／`canvas`／`commercial`／`explainer`）、创作模式 `project.creation_mode`（`drama`／`mv`／`canvas`／`commercial`／`explainer`）、导入模式（`create`／`merge`）、画幅与全局画风（`project.style`），并盘点用户已有的本地图片／音频素材。
+3. **编写 `switch.manifest.json` 并整理 `assets/`**：严格对照 [Schema v2.0/v1.0](references/schema_v1.json)（新包推荐 `"schema_version": "2.0"`，兼容 `"1.0"`）组织 `project`（含可选 `default_models.{image,image_group,video,video_group,tts}`）、`assets`（角色多造型、场景、道具、关键帧、音频）与 `episodes[]`（含可选 `export_settings` 与逐镜 `shots[]`，支持单镜 `mood`、`gen_duration_sec`、`video_mode`、`video_model`、`video_group`），遵守下方四条高质量创作铁律。
+4. **本地结构自检并必须打包为 `<项目名>.zip`**：确认清单 UTF-8 合法、相对路径无越界（禁止绝对路径与 `..`）、全部 ID 引用闭环、DAG 无环且满足画布上限（≤300 节点、≤600 边），以及 `impact_words` 时间合法不叠字。随后**必须将项目根目录打包为标准 `<项目名>.zip`**（确保解压根目录直接包含 `switch.manifest.json` 与 `assets/`，禁止用 Python，也不再指导用户导入文件夹或裸 `switch.manifest.json`）：
    - macOS / Linux：进入项目目录后执行 `zip -r ../<项目名>.zip switch.manifest.json assets`（无 `assets/` 时仅打包 `switch.manifest.json`）；
    - Windows PowerShell：在项目目录内执行 `Compress-Archive -Path switch.manifest.json,assets -DestinationPath ..\<项目名>.zip -Force`（无 `assets/` 时仅传入 `switch.manifest.json`）。
-4. **交付结果**：向用户汇报最终 `<项目名>.zip` 绝对路径、已有资产数（0 积分直入库）与待生成资产数（画布自动建节点连线）、分镜总数，提醒在 Switch「AI 漫剧」一键导入该 `.zip` 项目包（Switch 内置纯 Rust 预检校验器会自动完成完整体检）。
+5. **交付结果**：向用户汇报最终 `<项目名>.zip` 绝对路径、已有资产数（0 积分直入库）与待生成资产数（画布自动建节点连线）、分镜总数，提醒在 Switch「AI 漫剧」一键导入该 `.zip` 项目包（Switch 内置纯 Rust 预检校验器会自动完成完整体检）。
 
 ## 四大支持场景
 

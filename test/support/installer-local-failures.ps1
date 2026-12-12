@@ -55,7 +55,7 @@ function Copy-Item {
 function Move-Item {
   [CmdletBinding()]
   param($LiteralPath, $Destination)
-  if ($script:fixtureState.Mode -eq "replace-denied" -and -not $script:fixtureState.Injected -and $Destination -match '[\\/]backup[\\/]puretokens-connection$') {
+  if ($script:fixtureState.Mode -eq "replace-denied" -and -not $script:fixtureState.Injected -and $Destination -match '[\\/]backup[\\/]puretokens-models$') {
     $script:fixtureState.Injected = $true
     throw [IO.IOException]::new("private-fixture-locked")
   }

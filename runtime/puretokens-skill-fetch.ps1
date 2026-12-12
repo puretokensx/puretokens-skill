@@ -69,7 +69,13 @@ function Get-OfficialAsset([string]$Url, [string]$Destination, [string]$Stage) {
   try {
     $null = Get-OfficialFile $asset.url $Destination $Stage 'application/octet-stream' -NoFallback
   } catch {
-    if ($script:mirrorOrigin -and $expectedTag -cne 'latest' -and $_.Exception.Message -match 'error_code=(timeout|dns_failure|connection_failure)\b') {
+    if ($expectedTag -ceq 'latest' -and $name -ceq 'release-manifest.json' -and $_.Exception.Message -match 'error_code=(timeout|dns_failure|connection_failure)\b') {
+      $manifestMirrorTag = if ($asset.browser_download_url -match '/download/(v[0-9]+\.[0-9]+\.[0-9]+)/') { $Matches[1] } else { 'latest' }
+      Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
+      $null = Get-OfficialFile "$script:officialMirrorOrigin/$manifestMirrorTag/release-manifest.json" $Destination $Stage 'application/json' -NoFallback
+      $script:mirrorOrigin = $script:officialMirrorOrigin
+      $script:officialMirrorRoute = $true
+    } elseif ($script:mirrorOrigin -and $expectedTag -cne 'latest' -and $_.Exception.Message -match 'error_code=(timeout|dns_failure|connection_failure)\b') {
       Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
       $null = Get-OfficialFile "$script:mirrorOrigin/$expectedTag/$name" $Destination $Stage 'application/octet-stream' -NoFallback
       $script:officialMirrorRoute = $true
@@ -182,6 +188,15 @@ function Get-OfficialFile([string]$Url, [string]$Destination, [string]$Stage, [s
     return Get-OfficialAsset $Url $Destination $Stage
   }
   if (-not $NoFallback -and -not $networkAccessDenied -and -not $securityContextUnavailable -and
+      $category -in @('timeout','dns_failure','connection_failure') -and
+      $Url -ceq 'https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json') {
+    Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
+    $res = Get-OfficialFile "$script:officialMirrorOrigin/latest/release-manifest.json" $Destination $Stage 'application/json' -NoFallback
+    $script:mirrorOrigin = $script:officialMirrorOrigin
+    $script:officialMirrorRoute = $true
+    return $res
+  }
+  if (-not $NoFallback -and -not $networkAccessDenied -and -not $securityContextUnavailable -and
       $script:mirrorOrigin -and $category -in @('timeout','dns_failure','connection_failure') -and
       $Url.StartsWith($downloadPrefix + 'v', [StringComparison]::Ordinal)) {
     Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
@@ -215,6 +230,7 @@ $script:officialReleaseMetadata = $null
 $script:officialReleaseTag = $null
 $script:officialAssetRoute = $false
 $script:officialMirrorRoute = $false
+$script:officialMirrorOrigin = 'https://console.puretokensx.com/releases/puretokens-skill'
 $script:mirrorOrigin = $null
 $delegated = $false
 try {

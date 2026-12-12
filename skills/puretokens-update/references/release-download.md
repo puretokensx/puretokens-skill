@@ -68,13 +68,14 @@ the rest of this invocation uses the official asset API directly.
   separately bounded by the same limits; total failure time can therefore
   increase. There is no retry loop or guarantee of recovery.
 - Permission, TLS, local I/O, 401/403/404/429 and integrity failures stop.
-  When the GitHub-verified `release-manifest.json` declares the fixed official
-  byte mirror (`https://console.puretokensx.com/releases/puretokens-skill`),
-  a pinned `vMAJOR.MINOR.PATCH/<asset>` download that fails with `timeout`,
-  `dns_failure` or `connection_failure` on GitHub may try that official mirror
-  at most once and must still pass the exact SHA-256 (and size) from the GitHub
-  manifest/metadata before extraction or execution. The mirror never serves
-  `release-manifest.json` and never introduces a second trust root.
+  When GitHub `release-manifest.json` (`/latest/release-manifest.json`) or a
+  pinned `vMAJOR.MINOR.PATCH/<asset>` download fails with `timeout`,
+  `dns_failure` or `connection_failure` on GitHub, fetch may try the fixed
+  official mirror (`https://console.puretokensx.com/releases/puretokens-skill`,
+  declared in `release-manifest.json` via `mirrorOrigin` for pinned assets) at
+  most once and must still pass all manifest schema/commit checks plus the exact
+  SHA-256 (and size when known) from the verified manifest/metadata before
+  extraction or execution. The mirror never replaces checksum verification.
 - When upgrading an installation whose verified local executor binary already
   matches the target release's `executorSha256` and `platform`, fetch downloads
   the compact `puretokens-skill-<version>-skills.zip` text bundle (`skillsBundle`)

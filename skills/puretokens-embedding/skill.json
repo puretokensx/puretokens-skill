@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-embedding",
-  "version": "1.0.13",
+  "version": "2.0.0",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Embedding",
   "description": "Embed explicitly supplied texts into a new JSONL file through the current Pure Tokens connection.",
@@ -162,5 +162,5 @@
     "doesNotUseMcpOrFallbackTransport": true,
     "neverAutomaticallyRetries": true
   },
-  "sourceSha256": "fa946ddb67a0630d134d610d093bbda500da773951b90896b9d0f09f939ceb58"
+  "sourceSha256": "a5f6cbd347dc3eb559fa57bd0c54c391326ef1160292943f374d90544f49e6e5"
 }

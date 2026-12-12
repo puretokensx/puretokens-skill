@@ -8,7 +8,7 @@ import path from "node:path";
 import os from "node:os";
 import { repositoryRoot } from "../scripts/skill-registry.mjs";
 const execFile = promisify(execFileCallback);
-const names = ["puretokens-balance", "puretokens-connection", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack"];
+const names = ["puretokens-balance", "puretokens-models", "puretokens-image", "puretokens-video", "puretokens-audio", "puretokens-evaluate", "puretokens-embedding", "puretokens-rerank", "puretokens-update", "puretokens-switch-pack"];
 const installer = path.join(repositoryRoot, "runtime/puretokens-skill-install.sh");
 test("new CLI hosts locate and install independently", async t => {
  const f = await fixture(t);
@@ -198,7 +198,7 @@ test("a failed update restores every existing Skill and releases its lock", asyn
  }
  const tools = path.join(f.root, "tools"); await mkdir(tools);
  const wrapper = path.join(tools, "mv");
- await writeFile(wrapper, '#!/bin/sh\ncase "$2" in */backup/puretokens-connection) exit 73 ;; esac\nexec /bin/mv "$@"\n'); await chmod(wrapper, 0o700);
+ await writeFile(wrapper, '#!/bin/sh\ncase "$2" in */backup/puretokens-models) exit 73 ;; esac\nexec /bin/mv "$@"\n'); await chmod(wrapper, 0o700);
  await assert.rejects(install(f, { ...f.env, PATH: `${tools}${path.delimiter}${f.env.PATH}` }), error => {
   assert.match(error.stderr, /stage=replace_files error_code=local_io_failure/);
   assert.match(error.stderr, /installed_files_changed=unknown/);
@@ -215,8 +215,8 @@ test("failed-update rollback preserves unknown stage content before restoring an
  const tools = path.join(f.root, "tools"); await mkdir(tools);
  await writeFile(path.join(tools, "mv"), [
   "#!/bin/sh",
-  'case "$2" in */backup/puretokens-connection)',
-  ' stage=${2%/backup/puretokens-connection}',
+  'case "$2" in */backup/puretokens-models)',
+  ' stage=${2%/backup/puretokens-models}',
   ' printf "keep my work" > "$stage/personal.txt"',
   ' exit 73 ;;',
   'esac',

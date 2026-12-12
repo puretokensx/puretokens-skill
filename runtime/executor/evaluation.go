@@ -103,6 +103,7 @@ func executeEvaluation(output io.Writer, svc service, request evaluationRequest)
 		}
 		result := evaluationFailure(outcome, "submission", local, message, status)
 		result.APIErrorCode, result.RetryAfterSecs = apiCode, retry
+		result.NextAction = mergeSyncFailureAction(apiCode, status, err != nil && status == 0, result.NextAction)
 		writeJSON(output, result)
 		return errors.New("evaluation failed")
 	}

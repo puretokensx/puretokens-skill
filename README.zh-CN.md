@@ -6,7 +6,7 @@
 
 用于检查 Pure Tokens 连接、余额与模型目录，生成图片、视频和音频，用 Jev 评估文本，以及生成文本向量和相关性重排的官方 Skills。
 
-安装器解析已发布的稳定版本清单并校验摘要，按当前系统同步十一个自包含 Skill 与单个零 C 依赖的原生执行器（`puretokens-api`）。发布版本号由同级 `runtime.json` 动态读取而不编入二进制，仅更新 Skill 指令或模型配置时，执行器哈希保持不变并只下载约 794 KB 的轻量 `skills.zip`。当前重点聚焦五个主力客户端——**ChatGPT（`codex`）**、**Claude Desktop（`claude-desktop`）**、**DeepSeek Harness（`deepseek-harness`）**、**ZCode（`zcode`）**与 **OpenCode（`opencode`）**，其余已注册客户端保持通用规则支持。连接与会话要求见 `references/unified-connection-contract.md` 与 `references/switch-skill-compatibility.md`。
+安装器解析已发布的稳定版本清单并校验摘要，按当前系统同步十个通用 Skill（宿主与交付参考文档统一归口于 `puretokens-update/references/`）与单个零 C 依赖的原生执行器（`puretokens-api`）。发布版本号由同级 `runtime.json` 动态读取而不编入二进制，仅更新 Skill 指令或模型配置时，执行器哈希保持不变并只下载轻量 `skills.zip`。当前重点聚焦五个主力客户端——**ChatGPT（`codex`）**、**Claude Desktop（`claude-desktop`）**、**DeepSeek Harness（`deepseek-harness`）**、**ZCode（`zcode`）**与 **OpenCode（`opencode`）**，其余已注册客户端保持通用规则支持。连接与会话要求见 `references/unified-connection-contract.md` 与 `references/switch-skill-compatibility.md`。
 
 ## 让 Agent 安装
 
@@ -26,19 +26,23 @@ Install or update the official Pure Tokens Skills from https://github.com/pureto
 
 ```text
 安装或更新当前客户端的 Pure Tokens 官方 Skills，告知结果。
-从下方稳定 API 选择 puretokens-skill-fetch.sh／puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 下载资产 url，校验 size 和 digest 后在本地执行 install：
+优先从 GitHub 稳定 API 选择 puretokens-skill-fetch.sh／puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 下载资产 url，校验 size 和 digest 后本地执行 install：
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
+仅当 GitHub 超时或连接失败时，改从官方镜像下载 release-manifest.json 与 fetch 脚本，校验 sha256 后本地 install（权限／TLS／校验失败停止）：
+https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
 ### 英文安装提示词
 
 ```text
 Install/update Pure Tokens Skills for this client and report the result.
-From the stable API below, select puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1. Download its asset url with Accept: application/octet-stream, verify size and digest, then run install locally:
+Prefer puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1 from the GitHub stable API; download its asset url with Accept: application/octet-stream, verify size and digest, then run install locally:
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
+Only on GitHub timeout or connection failure, fall back to the official mirror for release-manifest.json and the fetch script, verify sha256, then run install (stop on permission, TLS, or checksum failure):
+https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
-首次下载使用 GitHub 官方匿名 Releases API，选择唯一同名已上传稳定资产，校验固定仓库资产 url、size 和 SHA-256 digest 后本地执行。详见[官方发布下载](skills/puretokens-update/references/release-download.md)，不需要 GitHub Token。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。不把远程响应管道进 shell，不回退 `main`、源码归档或未校验镜像。fetch 仅从 GitHub 获取 `release-manifest.json` 作为唯一信任根，可复用本次 bootstrap 已验证的发布元数据，502／503／504 官方 API 备用下载通过后沿用该路线。权限、TLS、4xx／429 与校验失败一律停止。
+首次下载使用 GitHub 官方匿名 Releases API，选择唯一同名已上传稳定资产，校验固定仓库资产 url、size 和 SHA-256 digest 后本地执行；仅当 GitHub 发生 `timeout`、`dns_failure` 或 `connection_failure` 时，`release-manifest.json` 或固定版本资产才允许回退一次官方镜像（`https://console.puretokensx.com/releases/puretokens-skill`），并继续严格校验清单与摘要。详见[官方发布下载](skills/puretokens-update/references/release-download.md)，不需要 GitHub Token。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。不把远程响应管道进 shell，不回退 `main`、源码归档或未校验镜像。fetch 可复用本次 bootstrap 已验证的发布元数据，502／503／504 官方 API 备用下载通过后沿用该路线。权限、TLS、4xx／429 与校验失败一律停止。
 
 尚无已确认的宿主／目标时可省略这些参数。fetch 最多检查八层直接启动进程，仅看进程名和父 PID；明确的原生 `codex`、`opencode` 可选中对应宿主。Node、Electron／VS Code、无法区分的 Claude 等未知启动器会中止识别。`detect-host` 是离线只读诊断，不是生成预检。识别不明会在下载发布包或写入安装前返回 `current_host_unconfirmed`；只询问缺失客户端，再带 `--host`／`-Host` 执行一次。旧 fetch 版本也可能要求显式选择。沿用已确认宿主及自定义目标，Octop 必须指定工作区目标。识别成功不证明凭据、API 支持、当前聊天模型或附件交付。
 
@@ -52,7 +56,6 @@ https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
 
 | Skill | 用途 |
 | --- | --- |
-| `puretokens-connection` | 验证固定 Pure Tokens API 身份，不暴露配置。 |
 | `puretokens-balance` | 查询账户钱包余额或当前 Key 的剩余额度，金额以 USD 显示。 |
 | `puretokens-models` | 查询已认证的当前模型目录和模型声明能力。 |
 | `puretokens-image` | 生图和已声明的图片编辑。 |
@@ -61,7 +64,7 @@ https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
 | `puretokens-evaluate` | 用 Jev 对文本分类、按有序标准评分或判断是否符合条件。 |
 | `puretokens-embedding` | 将明确提供的文本生成向量，保存为新的 JSONL 文件。 |
 | `puretokens-rerank` | 对查询与候选文本做相关性重排，保存带原始编号与分值的新 JSON 文件。 |
-| `puretokens-update` | 本地产品介绍与入门、使用帮助、连接验证和安全同步官方 Skills。 |
+| `puretokens-update` | 本地产品介绍与入门、使用帮助、固定 API 身份核验（`connection`）、连接验证（`init`）和安全同步官方 Skills。 |
 | `puretokens-switch-pack` | 按 Pure Tokens Switch（AI 漫剧）v2.0／v1.0 开放项目包规范创作与打包（`mv`／`comic_drama`／`short_film`／`merge` 及标准 `.zip`，零 Python 依赖）。 |
 
 ## 直连 API 的工作方式
@@ -203,7 +206,7 @@ Claude Desktop 请选择本地 Code 会话并使用宿主 ID `claude-desktop`；
 <!-- media-model-catalog:start -->
 ## 媒体模型清单
 
-已与基础模型目录同步：2026-12-03T02:33:44.074Z。
+已与基础模型目录同步：2026-12-12T01:16:01.261Z。
 
 这份清单用于安装后的模型选择，不是每次请求的认证检查。普通生成只读选中 profile；仅明确查询、profile 缺口或拒绝诊断时读取实时目录。经审查的本地兼容补充定义单独注明来源。
 
@@ -218,6 +221,7 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | `gemini-3.0-pro-image` | Google | 仅精确 ID | 图片生成 | `用 gemini-3.0-pro-image 生成一张图片。` |
 | `gemini-3.1-flash-image` | Google | 仅精确 ID | 图片生成 | `用 gemini-3.1-flash-image 生成一张图片。` |
 | `gemini-nano-banana-2.1` | Google | 仅精确 ID | 图片生成 | `用 gemini-nano-banana-2.1 生成一张图片。` |
+| `gemini-nano-banana-3` | Google | 仅精确 ID | 图片生成 | `用 gemini-nano-banana-3 生成一张图片。` |
 | `gpt-image-2` | OpenAI | `image2` | 图片生成 | `用 gpt-image-2 生成一张图片。` |
 | `gpt-image-2.5` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2.5 生成一张图片。` |
 | `gpt-image-2.5-flare` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2.5-flare 生成一张图片。` |
@@ -243,6 +247,8 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | --- | --- | --- | --- | --- |
 | `grok-imagine-video` | xAI | `grok video` | 视频生成 | `用 grok-imagine-video 生成一条视频。` |
 | `grok-imagine-video-1.5-preview` | xAI | 仅精确 ID | 视频生成 | `用 grok-imagine-video-1.5-preview 生成一条短视频。` |
+| `happywan` | Alibaba | 仅精确 ID | 视频生成 | `用 happywan 生成一条短视频。` |
+| `happywan-prime` | Alibaba | 仅精确 ID | 视频生成 | `用 happywan-prime 生成一条短视频。` |
 | `kling-video-motion-control-v2.6` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-motion-control-v2.6 生成一条短视频。` |
 | `kling-video-motion-control-v3.0` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-motion-control-v3.0 生成一条短视频。` |
 | `kling-video-v3` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-v3 生成一条短视频。` |
@@ -256,6 +262,7 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | `seedance-2.0-fast` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.0-fast 生成一条视频。` |
 | `seedance-2.0-mini` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.0-mini 生成一条视频。` |
 | `seedance-2.5` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.5 生成一条视频。` |
+| `seedance-2.5-flash` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.5-flash 生成一条短视频。` |
 | `Super Vega 1.0-lite` | Tencent Cloud | 仅精确 ID | 视频生成 | `用 Super Vega 1.0-lite 生成一条短视频。` |
 | `Super Vega 1.0-pro` | Tencent Cloud | 仅精确 ID | 视频生成 | `用 Super Vega 1.0-pro 生成一条短视频。` |
 | `Super Vega 1.0-pro-fast` | Tencent Cloud | 仅精确 ID | 视频生成 | `用 Super Vega 1.0-pro-fast 生成一条短视频。` |
@@ -300,14 +307,14 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 每次发送最多一秒，提交成功与作品交付分别理解，详见
 [回执契约](references/operations-receipts-contract.md)。
 
-共享宿主说明与停止规则由 `references/desktop-hosts.md`、`references/skill-fragments/host-binding.md` 和宿主注册表维护。修改后运行 `npm run docs:sync-guidance`，为十个独立可安装 Skill 生成短索引、按宿主执行说明与条件交付说明；通用交付协议每个 Skill 只保留一份，不按宿主重复。工程门禁检查生成内容漂移、嵌套文件链接和过期宿主文件，保留明确绑定及入口摘要。这不是用户运行依赖。
+共享宿主说明与停止规则由 `references/desktop-hosts.md`、`references/skill-fragments/host-binding.md` 和宿主注册表维护。修改后运行 `npm run docs:sync-guidance`，统一在 `skills/puretokens-update/references/` 下生成短索引、按宿主执行说明与条件交付说明（每个宿主与通用交付协议仅保留一份），同时同步全部 Skill 的绑定头与入口摘要。工程门禁检查生成内容漂移、嵌套文件链接和过期宿主文件，保留明确绑定及入口摘要。这不是用户运行依赖。
 
 ```bash
 npm run check
 npm run release:validate
 ```
 
-PNG/JPEG 下载和复用会验证像素数据，解码上限为 33,554,432 像素；WebP 检查完整容器及非空图像块，不等同于完整解码。模型查询与提交共用组合约束，但线上目录查询不会改写本地 profile；本地已有枚举／范围不自动放宽，需要维护者适配并发布后显式更新。
+PNG/JPEG 下载和复用会验证像素数据，解码上限为 71,303,168 像素；WebP 检查完整容器及非空图像块，不等同于完整解码。模型查询与提交共用组合约束，但线上目录查询不会改写本地 profile；本地已有枚举／范围不自动放宽，需要维护者适配并发布后显式更新。
 
 ## 执行回执与验收
 

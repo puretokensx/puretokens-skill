@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -132,6 +133,22 @@ func TestMissingKeyOnboardingGuidance(t *testing.T) {
 		_, _, next := credentialFailureDetails(err)
 		if strings.Contains(next, "puretokens-api auth set") {
 			t.Fatalf("unexpected onboarding suffix for %v: %s", err, next)
+		}
+	}
+}
+
+func TestSandboxPermissionDeniedDiagnostic(t *testing.T) {
+	for _, err := range []error{
+		&os.PathError{Op: "open", Path: "/private-config", Err: os.ErrPermission},
+		&os.PathError{Op: "lstat", Path: "/private-config", Err: syscall.EPERM},
+	} {
+		assertLocalConnectionDiagnostic(t, err)
+		status, msg, next := credentialFailureDetails(err)
+		if status != "active_connection_unavailable" {
+			t.Fatalf("got status %q, want active_connection_unavailable", status)
+		}
+		if !strings.Contains(msg, "sandbox") || !strings.Contains(next, "Approve host/unsandboxed") {
+			t.Fatalf("missing sandbox permission guidance: msg=%q next=%q", msg, next)
 		}
 	}
 }

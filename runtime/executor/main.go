@@ -33,7 +33,7 @@ const (
 	apiOrigin              = "https://api.puretokensx.com"
 	maxConfigBytes         = 1 << 20
 	maxResponseBytes       = 2 << 20
-	maxImageBytes    int64 = 25 << 20
+	maxImageBytes    int64 = 50 << 20
 	maxVideoBytes    int64 = 512 << 20
 	maxImageCount          = 8
 )
@@ -42,6 +42,36 @@ var executorVersion = "0.18.7"
 var executorSourceSHA256 = "unbuilt"
 
 var semverPattern = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+
+var defaultHostLookup = defaultHostFromExecutable
+
+func readDefaultHostFromFile(path string) string {
+	body, err := readBoundedFile(path, 64<<10)
+	if err != nil {
+		return ""
+	}
+	var meta struct {
+		DefaultHost string `json:"defaultHost"`
+	}
+	if json.Unmarshal(body, &meta) != nil {
+		return ""
+	}
+	if !unifiedHostIDPattern.MatchString(meta.DefaultHost) {
+		return ""
+	}
+	return meta.DefaultHost
+}
+
+func defaultHostFromExecutable() string {
+	exe, err := os.Executable()
+	if err != nil || !filepath.IsAbs(exe) {
+		return ""
+	}
+	if resolved, err := filepath.EvalSymlinks(exe); err == nil && filepath.IsAbs(resolved) {
+		exe = resolved
+	}
+	return readDefaultHostFromFile(filepath.Join(filepath.Dir(exe), "runtime.json"))
+}
 
 func resolvedExecutorVersion() string {
 	if exe, err := os.Executable(); err == nil && filepath.IsAbs(exe) {
@@ -255,7 +285,13 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	outputDir := flags.String("output-dir", "", "")
 	deliveryMethod := flags.String("method", "", "")
 	dryRun := flags.Bool("dry-run", false, "")
+	deleteRequest := flags.Bool("delete-request", false, "")
 	parseErr := flags.Parse(args[1:])
+	if parseErr == nil && *host == "" && command != "delivered" {
+		if fallback := defaultHostLookup(); fallback != "" {
+			*host = fallback
+		}
+	}
 	support.host = *host
 	if parseErr != nil || (*host == "" && command != "delivered") || len(flags.Args()) != 0 {
 		message := "Identify the current host and use supported command options before starting the request."
@@ -281,29 +317,34 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	if command == "evaluate" || command == "audio" || command == "audio-verify" || isRetrievalCommand(command) {
 		unsupportedOption := false
 		flags.Visit(func(option *flag.Flag) {
-			if option.Name != "host" && option.Name != "request" {
+			if option.Name != "host" && option.Name != "request" && option.Name != "delete-request" {
 				unsupportedOption = true
 			}
 		})
-		if unsupportedOption {
+		if unsupportedOption || (*deleteRequest && *requestFile == "") {
 			if isRetrievalCommand(command) {
 				writeJSON(output, retrievalFailure(command, "not_submitted", "validation", command+"_request_invalid",
-					"This synchronous command accepts only --host and --request. No API request was sent.", 0))
+					"This synchronous command accepts only --host, --request and optional --delete-request. No API request was sent.", 0))
 			} else if command == "audio" || command == "audio-verify" {
 				result := audioFailure("not_submitted", "validation", "audio_request_invalid",
-					"Audio accepts only --host and --request; task polling and recovery flags do not apply. No API request was sent.", 0)
+					"Audio accepts only --host, --request and optional --delete-request; task polling and recovery flags do not apply. No API request was sent.", 0)
 				result.Command = command
 				writeJSON(output, result)
 			} else {
 				writeJSON(output, evaluationFailure("not_submitted", "validation", "evaluation_request_invalid",
-					"Evaluation accepts only --host and --request; media task and delivery options do not apply. No API request was sent.", 0))
+					"Evaluation accepts only --host, --request and optional --delete-request; media task and delivery options do not apply. No API request was sent.", 0))
 			}
 			return errors.New("incompatible synchronous command options")
 		}
 	}
-	if (*recordFile != "" && (!isTask || command == "preflight")) || (*dryRun && !isOneStep) || (*index != 0 && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (*outputDir != "" && !isOneStep && (*recordFile == "" || (command != "content" && command != "redeliver" && command != "resume"))) || (command == "delivered" && !validDeliveryMethod(*deliveryMethod)) || (*deliveryMethod != "" && command != "delivered") || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit" && !isOneStep) || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "") {
-		writeReceipt(output, validationFailure("Use --request for media JSON, --record for same-task recovery, --output-dir for one-step media/resume/content, --dry-run only with image/video/generate, and explicit --method (attached, rendered_inline or path_presented) with delivered. Never submit into an existing record."))
+	if (*deleteRequest && *requestFile == "") || (*recordFile != "" && (!isTask || command == "preflight")) || (*dryRun && !isOneStep) || (*index != 0 && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (*outputDir != "" && !isOneStep && (*recordFile == "" || (command != "content" && command != "redeliver" && command != "resume"))) || (command == "delivered" && !validDeliveryMethod(*deliveryMethod)) || (*deliveryMethod != "" && command != "delivered") || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit" && !isOneStep) || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "") {
+		writeReceipt(output, validationFailure("Use --request for media JSON (with optional --delete-request), --record for same-task recovery, --output-dir for one-step media/resume/content, --dry-run only with image/video/generate, and explicit --method (attached, rendered_inline or path_presented) with delivered. Never submit into an existing record."))
 		return errors.New("incompatible command options")
+	}
+	if *deleteRequest && *requestFile != "" {
+		if info, err := os.Lstat(*requestFile); err == nil && info.Mode().IsRegular() {
+			defer os.Remove(*requestFile)
+		}
 	}
 	svc := service{baseURL: apiOrigin, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, profilesRoot: installedSkillsRoot(), host: *host, deliveryMethod: *deliveryMethod, support: support, enableDirectUpload: true}
 	if isRetrievalCommand(command) {
@@ -350,12 +391,12 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			request.Operation = "continue"
 		}
 	}
-	if isTask && isTaskAudio(request.Kind) && (*recordFile == "" || command == "submit") {
+	if isTask && isTaskAudio(request.Kind) && (*recordFile == "" || command == "submit" || isOneStep) {
 		if err := validateTaskRequest(request); err != nil {
 			writeReceipt(output, validationFailure("The asynchronous audio request is invalid; no API request was sent."))
 			return err
 		}
-		if command == "submit" || command == "preflight" {
+		if command == "submit" || command == "preflight" || isOneStep {
 			if err := prepareProfileRequest(&request, svc); err != nil {
 				writeReceipt(output, validationFailure(err.Error()))
 				return err
@@ -678,6 +719,15 @@ func executeTask(input io.Reader, output io.Writer, svc service) error {
 		return err
 	}
 	if err := validateTaskRequest(request); err != nil {
+		var attErr *attachmentValidationError
+		if errors.As(err, &attErr) {
+			failure := validationFailure(attErr.message)
+			if attErr.nextAction != "" {
+				failure.NextAction = attErr.nextAction
+			}
+			writeReceipt(output, failure)
+			return err
+		}
 		writeReceipt(output, validationFailure("The requested model operation or attachment input is invalid; no API request was sent."))
 		return err
 	}
@@ -887,18 +937,43 @@ func validateTaskRequest(request taskRequest) error {
 	}
 
 	limit := attachmentLimit(request.Kind)
+	limitMiB := limit >> 20
 	var total int64
 	for i, attachment := range request.Attachments {
 		if attachment.Field == "" || !filepath.IsAbs(attachment.Path) {
 			return errors.New("attachment must have a field and absolute path")
 		}
 		info, err := os.Stat(attachment.Path)
-		if err != nil || !info.Mode().IsRegular() || info.Size() < 1 || info.Size() > limit {
-			return errors.New("invalid attachment")
+		if isCredentialPermissionError(err) {
+			return &attachmentValidationError{
+				message:    "The client sandbox or operating system denied read access to the attachment file; no API request was sent.",
+				nextAction: "Approve host/unsandboxed command execution for puretokens-api (or place the reference file in an accessible workspace directory) and retry.",
+			}
+		}
+		if err != nil || !info.Mode().IsRegular() {
+			return &attachmentValidationError{
+				message:    "The attachment file does not exist or is not readable; no API request was sent.",
+				nextAction: "Check that the attachment file exists and is readable in this session, then retry.",
+			}
+		}
+		if info.Size() < 1 {
+			return &attachmentValidationError{
+				message:    "The attachment file is empty; no API request was sent.",
+				nextAction: "Choose a non-empty media file before retrying.",
+			}
+		}
+		if info.Size() > limit {
+			return &attachmentValidationError{
+				message:    fmt.Sprintf("The attachment exceeds the %d MiB size limit for %s requests; no API request was sent.", limitMiB, request.Kind),
+				nextAction: fmt.Sprintf("Compress or resize the file under %d MiB before retrying, or provide a public HTTPS URL instead.", limitMiB),
+			}
 		}
 		total += info.Size()
 		if total > limit {
-			return errors.New("attachments exceed the request size limit")
+			return &attachmentValidationError{
+				message:    fmt.Sprintf("The combined attachments exceed the %d MiB request size limit for %s requests; no API request was sent.", limitMiB, request.Kind),
+				nextAction: fmt.Sprintf("Reduce attachment count or compress files so total size stays under %d MiB, or provide public HTTPS URLs instead.", limitMiB),
+			}
 		}
 		request.Attachments[i].snapshot = info
 	}

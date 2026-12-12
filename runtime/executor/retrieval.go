@@ -273,6 +273,7 @@ func executeRetrieval(output io.Writer, svc service, kind string, request retrie
 		}
 		failure := retrievalFailure(kind, outcome, "submission", local, message, status)
 		failure.APIErrorCode, failure.RetryAfterSecs = code, retry
+		failure.NextAction = mergeSyncFailureAction(code, status, err != nil && status == 0, failure.NextAction)
 		writeJSON(output, failure)
 		return errors.New(local)
 	}

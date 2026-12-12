@@ -2,8 +2,8 @@
   "$schema": "https://puretokensx.com/schemas/model-index.schema.json",
   "schemaVersion": 1,
   "capability": "video",
-  "catalogUpdatedAt": "2026-12-03",
-  "catalogCapturedAt": "2026-12-03T02:33:44.074Z",
+  "catalogUpdatedAt": "2026-12-12",
+  "catalogCapturedAt": "2026-12-12T01:16:01.261Z",
   "defaultModel": "MiniMax-H3",
   "models": [
     {
@@ -17,6 +17,16 @@
       "id": "grok-imagine-video-1.5-preview",
       "aliases": [],
       "profile": "profiles/grok-imagine-video-1.5-preview.json"
+    },
+    {
+      "id": "happywan",
+      "aliases": [],
+      "profile": "profiles/happywan.json"
+    },
+    {
+      "id": "happywan-prime",
+      "aliases": [],
+      "profile": "profiles/happywan-prime.json"
     },
     {
       "id": "kling-video-motion-control-v2.6",
@@ -83,6 +93,12 @@
       "id": "seedance-2.5",
       "aliases": [],
       "profile": "profiles/seedance-2.5.json"
+    },
+    {
+      "id": "seedance-2.5-flash",
+      "aliases": [],
+      "profile": "profiles/seedance-2.5-flash.json",
+      "supportScope": "reviewed_source"
     },
     {
       "id": "Super Vega 1.0-lite",
@@ -155,12 +171,6 @@
       "id": "viduq4-preview",
       "aliases": [],
       "profile": "profiles/viduq4-preview.json",
-      "supportScope": "reviewed_source"
-    },
-    {
-      "id": "seedance-2.5-flash",
-      "aliases": [],
-      "profile": "profiles/seedance-2.5-flash.json",
       "supportScope": "reviewed_source"
     }
   ]

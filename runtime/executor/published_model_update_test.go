@@ -120,7 +120,7 @@ func TestPublishedPolicyProjectionPreservesEvidence(t *testing.T) {
 		},
 	}
 	before, _ := json.Marshal(schema)
-	for _, id := range []string{"gemini-3.0-pro-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1", "veo-3.1", "veo-3.1-fast", "veo-3.1-lite", "omni-flash"} {
+	for _, id := range []string{"gemini-3.0-pro-image", "gemini-3.1-flash-image", "gemini-nano-banana-2.1", "gemini-nano-banana-3", "veo-3.1", "veo-3.1-fast", "veo-3.1-lite", "omni-flash"} {
 		projected := reviewedMediaSchema(id, schema)
 		inputs := jsonObject(jsonObject(jsonObject(projected["operations"])["image_edit"])["inputs"])
 		transports := array(jsonObject(inputs["images"])["transports"])

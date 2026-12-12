@@ -49,8 +49,10 @@ test("reviewed video profiles preserve source scope separately from the public s
     assert.ok(!index.models.some(row => row.id === id), "retired routes must leave new selection");
   }
   assert.equal(index.defaultModel, "MiniMax-H3");
-  assert.ok(!catalog.models.some(row => row.id === "seedance-2.5-flash"),
-    "source-only Flash must not be invented in the public snapshot");
+  const liveFlash = catalog.models.find(row => row.id === "seedance-2.5-flash");
+  assert.ok(liveFlash, "published Flash must remain in the captured catalog");
+  assert.ok(!liveFlash.sourceReview, "the raw public snapshot must not claim local source additions");
+  assert.equal(index.models.filter(row => row.id === "seedance-2.5-flash").length, 1);
   const flash = await read("skills/puretokens-video/references/profiles/seedance-2.5-flash.json");
   assert.equal(flash.sourceReview.reviewedAt, "2026-11-17");
   assert.equal(flash.parameterSchema.properties.duration.default, 5);

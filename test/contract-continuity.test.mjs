@@ -38,11 +38,9 @@ test("continuation contracts require integrity, original operation and waiting c
   }
  }
 });
-test("shared desktop guidance cannot drift between installed Skills", async () => {
- const names=["balance","connection","image","models","update","video"];
- const docs=await Promise.all(names.map(name=>readFile(new URL(`../skills/puretokens-${name}/references/desktop-hosts.md`,import.meta.url),"utf8")));
- for(const doc of docs)assert.equal(doc,docs[0]);
- assert.match(docs[0],/connection presence alone is not a routing signal/);
+test("shared desktop guidance is centralized in puretokens-update", async () => {
+ const doc=await readFile(new URL("../skills/puretokens-update/references/desktop-hosts.md",import.meta.url),"utf8");
+ assert.match(doc,/connection presence alone is not a routing signal/);
 });
 
 test("retired user install routes stay absent from the current distribution", async () => {
