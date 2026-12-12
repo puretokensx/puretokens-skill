@@ -68,7 +68,7 @@ func runEvaluationCommand(output io.Writer, svc service, host, file string) erro
 			"Use one absolute UTF-8 request file with a reviewed Jev model, text or structured state, and 1–64 valid typed questions. No API request was sent.", 0))
 		return errors.New("invalid evaluation request")
 	}
-	token, err := credentialForHost(host)
+	token, err := credentialForHostModel(host, request.Model)
 	if err != nil {
 		code, message, next := credentialFailureDetails(err)
 		result := evaluationFailure("not_submitted", "validation", code, message, 0)

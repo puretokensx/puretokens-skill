@@ -36,5 +36,6 @@ description: 当前宿主使用 Pure Tokens 连接，用户要求文字配音、
 ## 停止条件与按需说明
 
 - 已下载但交接失败按 [再次交付](references/executor-usage.md#结果与再次交付) 用 `audio-verify` 本地校验原文件后重交（不读凭据／联网）；文件丢失不重生。
+- 遇到已声明模型返回 `403`（`model_not_allowed`）或 `404`（`model_not_found`）时，先用同一 `../.puretokens-executor/puretokens-api` 匿名执行 `models --groups` 查清精确分组名（参见 `../puretokens-models/references/model-groups.md`），再引导用户二选一：在 Switch 补选该分组并重新应用，或在本机终端执行 `puretokens-api auth set --host <host> --name <别名> --models <模型列表>` 补充独立分组 Key（切勿在聊天框粘贴 Key）。
 - `not_submitted` 才可按 `validation` 本地修正一次拼装，不要求用户编辑 JSON；`unknown` 或 `accepted` 但保存失败不自动重发、不声称未扣费。
 - 普通请求不读取按需说明；已读且仍有效的资料不重读。结果优先交付实际附件或转写文本；失败只给一个有证据的下一步，仅缺用法才读 [请求示例](references/executor-usage.md)，解释含义读 [回执说明](references/receipt-guide.md)，模糊需求读 [场景指南](references/prompt-guide.md)，契约与异常见 `references/execution-contract.json`、`references/behavior-scenarios.json`。

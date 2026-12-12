@@ -222,7 +222,7 @@ func runRetrievalCommand(output io.Writer, svc service, host, kind, file string)
 		return fail(kind+"_output_unavailable", "Choose a new file in an existing writable output directory. No API request was sent.")
 	}
 	defer func() { temporary.Close(); os.Remove(temporary.Name()) }()
-	token, err := credentialForHost(host)
+	token, err := credentialForHostModel(host, request.Model)
 	if err != nil {
 		code, message, next := credentialFailureDetails(err)
 		result := retrievalFailure(kind, "not_submitted", "validation", code, message, 0)

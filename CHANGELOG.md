@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2.2.0 - 2026-12-12
+
+- **404 / `model_not_found` Group Guidance**: Extended `models --groups` troubleshooting guidance across `puretokens-api` error guidance, `model-groups.md`, and `puretokens-audio` so `model_not_found` / HTTP `404` and `model_not_allowed` / HTTP `403` errors present two clear resolution paths: adding the required group in Pure Tokens Switch or binding a model-scoped supplementary API key locally.
+- **Model-Scoped Supplementary API Keys (`auth set|status|clear --name --models`)**: Added local per-model profile storage (`~/.puretokens/connections/<host>.d/<profile>.json` on POSIX / `%LOCALAPPDATA%\puretokens\connections\<host>.d\<profile>.json` on Windows) supporting exact model IDs and longest `prefix*` matching (fail-closed on ties/corruption, zero multi-key network probing), with `auth_profile` + `connection_id` task-record locking so async `resume` / `wait` / `redeliver` and `image-batch` items always stay pinned to the original submission credential.
+
 ## 2.1.0 - 2026-12-12
 
 ### Features

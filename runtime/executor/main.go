@@ -203,6 +203,7 @@ type service struct {
 	client                  *http.Client
 	token                   string
 	connectionID            string
+	authProfile             string
 	downloadTimeout         time.Duration
 	downloadResponseTimeout time.Duration
 	downloadIdleTimeout     time.Duration
@@ -385,6 +386,8 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		input = bytes.NewReader(data)
 	}
 	var request taskRequest
+	var loadedRecord taskRecord
+	hasLoadedRecord := false
 	if isTask {
 		if *recordFile != "" && command != "submit" && !isOneStep {
 			record, err := loadTaskRecord(*recordFile)
@@ -392,6 +395,8 @@ func run(args []string, input io.Reader, output io.Writer) error {
 				writeReceipt(output, validationFailure("The task record could not be read. Recover the original receipt; do not submit again."))
 				return err
 			}
+			loadedRecord = record
+			hasLoadedRecord = true
 			request = record.request()
 		} else {
 			var err error
@@ -435,7 +440,20 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		svc.localRecoveryOnly = true
 		return executeRecordedTask(command, *recordFile, request, *index, *outputDir, output, svc)
 	}
-	token, connectionID, err := credentialForConnection(*host)
+	if isBatch {
+		return executeImageBatch(*outputDir, input, *dryRun, output, svc)
+	}
+	var token, connectionID, authProfile string
+	var err error
+	if isTask {
+		if hasLoadedRecord {
+			token, connectionID, authProfile, err = credentialForModelConnection(*host, "", loadedRecord.AuthProfile)
+		} else {
+			token, connectionID, authProfile, err = credentialForModelConnection(*host, request.Model, "")
+		}
+	} else {
+		token, connectionID, err = credentialForConnection(*host)
+	}
 	if err != nil {
 		if command == "init" {
 			writeJSON(output, initCredentialFailure(err))
@@ -445,21 +463,6 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			return executeDoctorCredentialFailure(output, svc, *host, err)
 		}
 		status, message, next := credentialFailureDetails(err)
-		if isBatch {
-			writeJSON(output, imageBatchReceipt{
-				OK:             false,
-				Command:        "image-batch",
-				Kind:           "image",
-				BatchStatus:    "failed",
-				FailurePhase:   "validation",
-				LocalErrorCode: status,
-				ErrorMessage:   message,
-				NextStep:       "await_user",
-				NextAction:     next,
-				Items:          []imageBatchItemReceipt{},
-			})
-			return err
-		}
 		result := receipt{}
 		if isTask {
 			if !validTaskID(request.TaskID) {
@@ -473,12 +476,10 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	defer clearString(&token)
 	svc.token = token
 	svc.connectionID = connectionID
-	if connectionID != "" && isTask && command != "preflight" && *recordFile == "" {
+	svc.authProfile = authProfile
+	if connectionID != "" && authProfile == "" && isTask && command != "preflight" && *recordFile == "" {
 		writeReceipt(output, validationFailure("This mapped connection requires an explicit task record for media submission and continuation. Preserve any existing task; never submit a replacement to create a record."))
 		return errors.New("mapped task record required")
-	}
-	if isBatch {
-		return executeImageBatch(*outputDir, input, *dryRun, output, svc)
 	}
 	if isOneStep {
 		return executeOneStepMedia(command, *recordFile, *outputDir, request, *dryRun, output, svc)

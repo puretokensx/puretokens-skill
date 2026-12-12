@@ -514,7 +514,7 @@ func runAudioCommand(output io.Writer, svc service, host, file string) error {
 		}
 		defer func() { outputFile.Close(); os.Remove(outputFile.Name()) }()
 	}
-	token, err := credentialForHost(host)
+	token, err := credentialForHostModel(host, request.Model)
 	if err != nil {
 		code, message, next := credentialFailureDetails(err)
 		result := audioFailure("not_submitted", "validation", code, message, 0)

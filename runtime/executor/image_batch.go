@@ -244,7 +244,7 @@ func pollBatchItemStatus(ctx context.Context, recordPath string, svc service) (r
 		res.SubmissionOutcome = record.SubmissionOutcome
 		return res, errors.New("task record has no id")
 	}
-	if record.ConnectionID != svc.connectionID {
+	if record.ConnectionID != svc.connectionID || record.AuthProfile != svc.authProfile {
 		return mergeFailure(taskReceipt(request, request.TaskID, record.Status), receipt{
 			FailurePhase:   "validation",
 			LocalErrorCode: "task_connection_changed",
@@ -473,7 +473,51 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 		return nil
 	}
 
-	innerSvc := svc
+	itemSvcs := make([]service, len(prepared))
+	var resolvedTokens []string
+	defer func() {
+		for k := range resolvedTokens {
+			clearString(&resolvedTokens[k])
+		}
+	}()
+	for i, tr := range prepared {
+		itemSvc := svc
+		if itemSvc.token == "" {
+			tok, connID, authProf, cerr := credentialForModelConnection(svc.host, tr.Model, "")
+			if cerr != nil {
+				code, msg, next := credentialFailureDetails(cerr)
+				for j := range itemReceipts {
+					itemReceipts[j].Status = "not_submitted"
+					itemReceipts[j].SubmissionOutcome = "not_submitted"
+				}
+				itemReceipts[i].FailurePhase = "validation"
+				itemReceipts[i].LocalErrorCode = code
+				itemReceipts[i].ErrorMessage = msg
+				itemReceipts[i].NextAction = next
+				writeJSON(output, imageBatchReceipt{
+					OK:                false,
+					Command:           "image-batch",
+					Kind:              "image",
+					BatchStatus:       "failed",
+					TotalItems:        len(itemReceipts),
+					NotSubmittedCount: len(itemReceipts),
+					FailurePhase:      "validation",
+					LocalErrorCode:    code,
+					ErrorMessage:      msg,
+					NextStep:          "await_user",
+					NextAction:        next,
+					Items:             itemReceipts,
+				})
+				return cerr
+			}
+			resolvedTokens = append(resolvedTokens, tok)
+			itemSvc.token = tok
+			itemSvc.connectionID = connID
+			itemSvc.authProfile = authProf
+		}
+		itemSvcs[i] = itemSvc
+	}
+
 	type pendingBatchItem struct {
 		batchIndex int
 		recordPath string
@@ -497,7 +541,7 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 			continue
 		}
 		var submitBuf bytes.Buffer
-		submitErr := executeRecordedTask("submit", recordPaths[i], prepared[i], 0, "", &submitBuf, innerSvc)
+		submitErr := executeRecordedTask("submit", recordPaths[i], prepared[i], 0, "", &submitBuf, itemSvcs[i])
 		submitted, parseErr := decodeInnerReceipt(&submitBuf)
 		if submitErr != nil || parseErr != nil || !submitted.OK {
 			if parseErr == nil {
@@ -574,7 +618,7 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 	windowEnd := svc.clock().Add(time.Duration(windowDeadlineSecs) * time.Second)
 
 	downloadItem := func(idx int) {
-		dl, dlErr := downloadMissingRecordedArtifacts(recordPaths[idx], outputDir, innerSvc)
+		dl, dlErr := downloadMissingRecordedArtifacts(recordPaths[idx], outputDir, itemSvcs[idx])
 		status := "downloaded"
 		if dlErr != nil || !dl.OK {
 			status = "failed"
@@ -631,7 +675,7 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 				nextPending = append(nextPending, p)
 				continue
 			}
-			st, stErr := pollBatchItemStatus(ctx, p.recordPath, innerSvc)
+			st, stErr := pollBatchItemStatus(ctx, p.recordPath, itemSvcs[p.batchIndex])
 			p.readsDone++
 			if sigCtx.Err() != nil {
 				// Preserve still-pending item cleanly on interrupt rather than recording a failure.
@@ -686,7 +730,7 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 			itemReceipts[p.batchIndex] = itemReceiptFromReceipt(p.batchIndex, req.Items[p.batchIndex].Label, p.recordPath, "pending", res)
 			continue
 		}
-		updated, uerr := recordBatchWindowEnded(p.recordPath, deferred, svc.host, outputDir, innerSvc)
+		updated, uerr := recordBatchWindowEnded(p.recordPath, deferred, svc.host, outputDir, itemSvcs[p.batchIndex])
 		if uerr == nil {
 			itemReceipts[p.batchIndex] = itemReceiptFromReceipt(p.batchIndex, req.Items[p.batchIndex].Label, p.recordPath, "pending", updated)
 		} else {

@@ -40,7 +40,7 @@ func TestFailureGuidanceCategoriesAndTaskBoundaries(t *testing.T) {
 			t.Errorf("missing official wallet recharge link for %s", code)
 		}
 	}
-	for _, status := range []int{401, 402, 403, 413, 429, 503} {
+	for _, status := range []int{401, 402, 403, 404, 413, 429, 503} {
 		if apiErrorAction("", status) == "" {
 			t.Errorf("missing status guidance %d", status)
 		}
@@ -62,6 +62,26 @@ func TestFailureGuidanceCategoriesAndTaskBoundaries(t *testing.T) {
 	}
 	if !strings.Contains(apiErrorAction("model_not_allowed", 403), "models --groups") {
 		t.Fatal("model_not_allowed missing models --groups lookup guidance")
+	}
+	for _, tc := range []struct {
+		code   string
+		status int
+	}{
+		{"model_not_found", 404},
+		{"", 404},
+		{"model_not_allowed", 403},
+	} {
+		action := apiErrorAction(tc.code, tc.status)
+		if !strings.Contains(action, "models --groups") || !strings.Contains(action, "auth set --host <host> --name") {
+			t.Fatalf("code=%q status=%d missing group or scoped-key guidance: %s", tc.code, tc.status, action)
+		}
+		if strings.Contains(action, "wallet") || strings.Contains(action, "recharge") {
+			t.Fatalf("code=%q status=%d unexpectedly mentioned recharge: %s", tc.code, tc.status, action)
+		}
+	}
+	sync404 := mergeSyncFailureAction("model_not_found", 404, false, "Stop.")
+	if !strings.Contains(sync404, "models --groups") || !strings.Contains(sync404, "Stop.") {
+		t.Fatalf("sync 404 missing models --groups guidance or stop boundary: %s", sync404)
 	}
 	if !strings.Contains(apiErrorAction("invalid_api_key", 401), "auth status") {
 		t.Fatal("invalid_api_key missing unified auth status/set troubleshooting hint")

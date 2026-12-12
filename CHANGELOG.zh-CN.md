@@ -4,6 +4,11 @@
 
 # 更新日志
 
+## 2.2.0 - 2026-12-12
+
+- **404 / `model_not_found` 分组排查与双路径引导**：在 `puretokens-api` 错误引导、`model-groups.md` 与 `puretokens-audio` 中补全 `model_not_found` / HTTP `404` 及 `model_not_allowed` / HTTP `403` 的分组查询（`models --groups`）与双路径引导——既可在 Pure Tokens Switch 为当前 Key 补充对应分组，也可在本地为特定模型绑定补充 Key。
+- **按模型作用域绑定补充 Key（`auth set|status|clear --name --models`）**：支持在私有目录 `<host>.d/<profile>.json` 为特定模型或 `prefix*` 前缀绑定补充 API Key（精确匹配优先于最长前缀，冲突/损坏 fail-closed，绝不跨多把 Key 做网络试错），并在异步任务记录中锁定 `auth_profile` 与 `connection_id`，确保 `resume`、`wait`、`redeliver` 与 `image-batch` 始终沿用原提交凭据。
+
 ## 2.1.0 - 2026-12-12
 
 ### 新功能

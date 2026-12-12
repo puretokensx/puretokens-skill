@@ -1173,6 +1173,11 @@ func TestContractExamples(t *testing.T) {
 		}
 		capture("explicit-redelivery-ack", "executor-receipt.schema.json", output.Bytes())
 		captureValue("adaptive-receipt", "executor-receipt.schema.json", guideReceipt(taskReceipt(taskRequest{Kind: "video", Operation: "generate", Model: "minimax_h3", Parameters: map[string]any{"aspect_ratio": "adaptive"}}, "schema-adaptive", "pending")))
+		captureValue("scoped-profile-task-record", "task-record.schema.json", taskRecord{
+			Format: taskRecordFormat, Kind: "image", TaskID: "schema-scoped",
+			ConnectionID: "12345678-1234-1234-1234-123456789abc", AuthProfile: "stepfun",
+			Model: "gpt-image-2.6", OriginalOperation: "generate", RequestedCount: 1, Status: "pending",
+		})
 	})
 
 	t.Run("image batch request and receipt", func(t *testing.T) {

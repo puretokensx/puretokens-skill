@@ -152,3 +152,24 @@ func credentialForConnection(host string) (string, string, error) {
 	token, err := credentialFromClaudeDesktopConnection(root, &binding)
 	return token, binding, err
 }
+
+func credentialForHostModel(host, model string) (string, error) {
+	if token, _, _, matched, err := resolveScopedCredentialForModel(host, model); matched {
+		return token, err
+	}
+	return credentialForHost(host)
+}
+
+func credentialForModelConnection(host, model, pinnedProfile string) (string, string, string, error) {
+	if pinnedProfile != "" {
+		token, connID, err := credentialFromNamedProfile(host, pinnedProfile)
+		return token, connID, pinnedProfile, err
+	}
+	if model != "" {
+		if token, connID, profileName, matched, err := resolveScopedCredentialForModel(host, model); matched {
+			return token, connID, profileName, err
+		}
+	}
+	token, connID, err := credentialForConnection(host)
+	return token, connID, "", err
+}

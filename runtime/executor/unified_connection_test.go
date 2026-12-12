@@ -2,13 +2,18 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"fmt"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestUnifiedSwitchConnectionValidAndIsolation(t *testing.T) {
@@ -197,5 +202,194 @@ func TestInteractiveAuthSetPromptsAndNormalizesHost(t *testing.T) {
 	out.Reset()
 	if err := run([]string{"auth", "set"}, strings.NewReader("sk-no-host\n"), &out); err == nil {
 		t.Fatalf("expected non-interactive auth set without --host to fail, out=%s", out.String())
+	}
+}
+
+func TestScopedAuthSetStatusClearAndDeterministicModelMatching(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := filepath.Join(root, "home")
+	t.Setenv("HOME", home)
+	t.Setenv("PURETOKENS_HOME", filepath.Join(root, "pt"))
+	t.Setenv("CODEX_HOME", filepath.Join(root, "codex"))
+	if err := os.MkdirAll(filepath.Join(root, "codex"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	codexToml := `model_provider = "puretokens"
+[model_providers.puretokens]
+name = "puretokens"
+base_url = "https://api.puretokensx.com/v1"
+experimental_bearer_token = "sk-primary-codex-key"
+`
+	if err := os.WriteFile(filepath.Join(root, "codex", "config.toml"), []byte(codexToml), 0600); err != nil {
+		t.Fatal(err)
+	}
+
+	// Reject bare wildcard and bad profile names.
+	var out bytes.Buffer
+	if err := run([]string{"auth", "set", "--host", "codex", "--name", "stepfun", "--models", "*"}, strings.NewReader("sk-stepfun\n"), &out); err == nil {
+		t.Fatalf("expected bare wildcard to be rejected, out=%s", out.String())
+	}
+	out.Reset()
+	if err := run([]string{"auth", "set", "--host", "codex", "--name", "../bad", "--models", "stepaudio-*"}, strings.NewReader("sk-stepfun\n"), &out); err == nil {
+		t.Fatalf("expected traversal profile name to be rejected, out=%s", out.String())
+	}
+
+	// 1. Add scoped supplementary key for stepaudio-3-gen-preview & stepaudio-*.
+	out.Reset()
+	if err := run([]string{"auth", "set", "--host", "codex", "--name", "stepfun", "--models", "stepaudio-3-gen-preview,stepaudio-*"}, strings.NewReader("sk-stepfun-scoped-key\n"), &out); err != nil {
+		t.Fatalf("scoped auth set failed: %v out=%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "sk-stepfun-scoped-key") {
+		t.Fatal("scoped auth set leaked API key")
+	}
+
+	// 2. auth status lists scoped_profiles without leaking keys.
+	out.Reset()
+	if err := run([]string{"auth", "status", "--host", "codex"}, nil, &out); err != nil {
+		t.Fatalf("auth status failed: %v out=%s", err, out.String())
+	}
+	if strings.Contains(out.String(), "sk-stepfun-scoped-key") || strings.Contains(out.String(), "sk-primary-codex-key") {
+		t.Fatal("auth status leaked API keys")
+	}
+	if !strings.Contains(out.String(), `"scoped_profiles"`) || !strings.Contains(out.String(), `"stepfun"`) {
+		t.Fatalf("expected scoped_profiles summary in auth status, got %s", out.String())
+	}
+
+	// 3. Deterministic routing: exact/prefix match hits stepfun; unmatched model uses primary codex key.
+	if tok, err := credentialForHostModel("codex", "stepaudio-3-gen-preview"); err != nil || tok != "sk-stepfun-scoped-key" {
+		t.Fatalf("expected exact scoped match, got tok=%q err=%v", tok, err)
+	}
+	if tok, err := credentialForHostModel("codex", "stepaudio-2.5-tts"); err != nil || tok != "sk-stepfun-scoped-key" {
+		t.Fatalf("expected prefix scoped match, got tok=%q err=%v", tok, err)
+	}
+	if tok, err := credentialForHostModel("codex", "gpt-image-2.6"); err != nil || tok != "sk-primary-codex-key" {
+		t.Fatalf("expected fallback to native codex primary key, got tok=%q err=%v", tok, err)
+	}
+
+	// 4. Exact match beats wildcard, and tied longest wildcard fails closed.
+	out.Reset()
+	if err := run([]string{"auth", "set", "--host", "codex", "--name", "step-tts", "--models", "stepaudio-2.5-tts,stepaudio-*"}, strings.NewReader("sk-step-tts-exact\n"), &out); err != nil {
+		t.Fatalf("second scoped auth set failed: %v out=%s", err, out.String())
+	}
+	if tok, err := credentialForHostModel("codex", "stepaudio-2.5-tts"); err != nil || tok != "sk-step-tts-exact" {
+		t.Fatalf("expected exact match over wildcard, got tok=%q err=%v", tok, err)
+	}
+	if _, err := credentialForHostModel("codex", "stepaudio-3-tts"); err == nil || !strings.Contains(err.Error(), "active_connection_ambiguous") {
+		t.Fatalf("expected tied wildcard prefix to fail closed with ambiguity, got err=%v", err)
+	}
+
+	// 5. Clear only step-tts, preserving stepfun and primary key.
+	out.Reset()
+	if err := run([]string{"auth", "clear", "--host", "codex", "--name", "step-tts"}, nil, &out); err != nil {
+		t.Fatalf("scoped auth clear failed: %v out=%s", err, out.String())
+	}
+	if tok, err := credentialForHostModel("codex", "stepaudio-2.5-tts"); err != nil || tok != "sk-stepfun-scoped-key" {
+		t.Fatalf("expected stepfun after clearing step-tts, got tok=%q err=%v", tok, err)
+	}
+	if tok, err := credentialForHostModel("codex", "gpt-image-2.6"); err != nil || tok != "sk-primary-codex-key" {
+		t.Fatalf("primary native key must remain intact, got tok=%q err=%v", tok, err)
+	}
+}
+
+func TestScopedProfileTaskRecordLocksContinuationToOriginalKey(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PURETOKENS_HOME", filepath.Join(root, "pt"))
+	t.Setenv("CODEX_HOME", filepath.Join(root, "codex"))
+	if err := os.MkdirAll(filepath.Join(root, "codex"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	codexToml := `model_provider = "puretokens"
+[model_providers.puretokens]
+name = "puretokens"
+base_url = "https://api.puretokensx.com/v1"
+experimental_bearer_token = "sk-primary-codex-key"
+`
+	if err := os.WriteFile(filepath.Join(root, "codex", "config.toml"), []byte(codexToml), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	if err := run([]string{"auth", "set", "--host", "codex", "--name", "img-special", "--models", "gpt-image-2.6"}, strings.NewReader("sk-scoped-img-key\n"), &out); err != nil {
+		t.Fatalf("scoped auth set failed: %v", err)
+	}
+
+	var seenAuths []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		seenAuths = append(seenAuths, r.Header.Get("Authorization"))
+		switch {
+		case r.Method == http.MethodPost:
+			io.WriteString(w, `{"id":"scoped-task-1","status":"pending"}`)
+		default:
+			io.WriteString(w, `{"id":"scoped-task-1","status":"completed"}`)
+		}
+	}))
+	defer server.Close()
+
+	// Verify credentialForModelConnection locks continuation to auth_profile + connection_id.
+	tok, connID, prof, err := credentialForModelConnection("codex", "gpt-image-2.6", "")
+	if err != nil || tok != "sk-scoped-img-key" || connID == "" || prof != "img-special" {
+		t.Fatalf("expected scoped model connection, got tok=%q connID=%q prof=%q err=%v", tok, connID, prof, err)
+	}
+	recDir := t.TempDir()
+	recPath := filepath.Join(recDir, "scoped.json")
+	svc := fixtureService(server)
+	svc.host = "codex"
+	svc.token = tok
+	svc.connectionID = connID
+	svc.authProfile = prof
+	svc.wait = func(context.Context, time.Duration) bool { return true }
+
+	req := taskRequest{Kind: "image", Operation: "generate", Model: "gpt-image-2.6", Prompt: "test"}
+	if err := prepareProfileRequest(&req, svc); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := executeRecordedTask("submit", recPath, req, 0, "", &out, svc); err != nil {
+		t.Fatalf("submit failed: %v out=%s", err, out.String())
+	}
+	saved, err := loadTaskRecord(recPath)
+	if err != nil || saved.AuthProfile != "img-special" || saved.ConnectionID != connID {
+		t.Fatalf("expected saved AuthProfile and ConnectionID, got err=%v rec=%+v", err, saved)
+	}
+	if _, _, _, _ = fmt.Sprintf("%v", seenAuths), 0, 0, 0; len(seenAuths) != 1 || seenAuths[0] != "Bearer sk-scoped-img-key" {
+		t.Fatalf("expected scoped bearer token on submit, got %v", seenAuths)
+	}
+
+	// Continuation resolves exact pinned profile, NOT primary key.
+	rtok, rconn, rprof, err := credentialForModelConnection("codex", "", saved.AuthProfile)
+	if err != nil || rtok != "sk-scoped-img-key" || rconn != connID || rprof != "img-special" {
+		t.Fatalf("continuation did not resolve original pinned profile: err=%v tok=%q prof=%q", err, rtok, rprof)
+	}
+
+	// Deleting or rotating the scoped profile must fail closed (never silently fall back to primary key).
+	out.Reset()
+	if err := run([]string{"auth", "clear", "--host", "codex", "--name", "img-special"}, nil, &out); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, _, err := credentialForModelConnection("codex", "", saved.AuthProfile); err == nil {
+		t.Fatal("expected deleted pinned profile to fail closed without falling back to primary key")
+	}
+
+	// Historical/primary-key task (AuthProfile=="") continues using primary key even if a new scoped profile is added.
+	legacyRecPath := filepath.Join(recDir, "legacy.json")
+	if err := saveTaskRecord(legacyRecPath, taskRecord{Format: taskRecordFormat, Kind: "image", TaskID: "legacy-1", Model: "gpt-image-2.6", OriginalOperation: "generate", RequestedCount: 1, Status: "pending"}, true); err != nil {
+		t.Fatal(err)
+	}
+	out.Reset()
+	if err := run([]string{"auth", "set", "--host", "codex", "--name", "img-new", "--models", "gpt-image-2.6"}, strings.NewReader("sk-new-scoped\n"), &out); err != nil {
+		t.Fatal(err)
+	}
+	legacyLoaded, err := loadTaskRecord(legacyRecPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ltok, _, lprof, err := credentialForModelConnection("codex", "", legacyLoaded.AuthProfile)
+	if err != nil || ltok != "sk-primary-codex-key" || lprof != "" {
+		t.Fatalf("legacy task was hijacked by newly added scoped profile: tok=%q prof=%q err=%v", ltok, lprof, err)
 	}
 }

@@ -13,6 +13,11 @@
       "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
       "description": "Opaque mapped-client configuration identity; not a credential, account ID or credential fingerprint."
     },
+    "auth_profile": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$",
+      "description": "Optional non-sensitive local named key profile identifier for model-scoped supplementary keys; never a credential, account ID or credential hash."
+    },
     "format": {
       "const": "puretokens-task-v1"
     },

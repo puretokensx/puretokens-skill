@@ -50,5 +50,13 @@ Each host has its own file named strictly by its registered host ID (for example
 Users who do not use Pure Tokens Switch can manage their own per-host unified connection file directly from a local terminal (never via chat prompts or CLI flags, and never handled by an Agent):
 
 - `puretokens-api auth set --host <host-id>` — reads one API key line from `stdin` and writes `~/.puretokens/connections/<host-id>.json` atomically with `0600` permissions (never echoing the key).
-- `puretokens-api auth status --host <host-id>` — checks whether a valid unified connection file exists for `<host-id>`.
+- `puretokens-api auth status --host <host-id>` — checks whether a valid unified connection file exists for `<host-id>` and lists any configured model-scoped profiles (`scoped_profiles`, without keys).
 - `puretokens-api auth clear --host <host-id>` — removes `<host-id>.json`.
+
+## Model-scoped supplementary keys (`<host-id>.d/<profile>.json`)
+
+Users who keep their host's primary connection unchanged (or use a single-group host client) can bind dedicated Pure Tokens API keys for specific model groups under `~/.puretokens/connections/<host-id>.d/<profile>.json` (POSIX `0700` dir, `0600` file; `%LOCALAPPDATA%\puretokens\connections\<host-id>.d\<profile>.json` on Windows):
+
+- **Set / update**: `puretokens-api auth set --host <host-id> --name <profile> --models <model1,model2,prefix*>` (reads key from `stdin`, `profile` matches `^[a-z0-9][a-z0-9_-]{0,31}$`, max 32 profiles per host and 32 patterns per profile; bare `*` is forbidden).
+- **Inspect / clear**: `puretokens-api auth status --host <host-id> [--name <profile>]` and `puretokens-api auth clear --host <host-id> --name <profile>` (removing `<profile>.json` never touches the host primary connection).
+- **Deterministic routing (no multi-key probing)**: When executing a model-targeted request (`image`, `video`, `image-batch`, `audio`, `evaluate`, `embedding`, `rerank`), exact model matches take precedence over the longest `prefix*` wildcard. Ties fail closed with `active_connection_ambiguous`, and invalid/insecure profile files fail closed. Non-matching models fall through cleanly to the host's primary adapter/unified connection. Asynchronous task records lock continuation (`resume`/`content`/`redeliver`) to the submitted `auth_profile` and `connection_id` (`task_connection_changed` on mismatch).

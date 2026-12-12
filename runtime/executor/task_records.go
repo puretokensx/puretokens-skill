@@ -23,6 +23,7 @@ type taskRecord struct {
 	Kind                   string                `json:"kind"`
 	TaskID                 string                `json:"task_id,omitempty"`
 	ConnectionID           string                `json:"connection_id,omitempty"`
+	AuthProfile            string                `json:"auth_profile,omitempty"`
 	Model                  string                `json:"model,omitempty"`
 	OriginalOperation      string                `json:"original_operation,omitempty"`
 	RequestedCount         int                   `json:"requested_count,omitempty"`
@@ -254,6 +255,9 @@ func loadTaskRecord(path string) (taskRecord, error) {
 	if record.ConnectionID != "" && !desktopProfileID.MatchString(record.ConnectionID) {
 		return record, errors.New("record has invalid connection identity")
 	}
+	if record.AuthProfile != "" && !unifiedProfileNamePattern.MatchString(record.AuthProfile) {
+		return record, errors.New("record has invalid auth profile")
+	}
 	if index := record.PendingRedeliveryIndex; index != nil && !validOutputIndex(record.request(), *index) {
 		return record, errors.New("record has invalid redelivery metadata")
 	}
@@ -423,6 +427,7 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 		}
 		record = recordFromRequest(request)
 		record.ConnectionID = svc.connectionID
+		record.AuthProfile = svc.authProfile
 		record.SubmissionOutcome = "unknown"
 		if err := saveTaskRecord(path, record, true); err != nil {
 			writeReceipt(output, validationFailure("Choose a new writable task record path. Existing files are never overwritten by submit; no POST was sent."))
@@ -452,7 +457,8 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 		writeReceipt(output, mergeFailure(taskReceipt(request, request.TaskID, record.Status), validationFailure("The task record changed before local recovery. Keep the record and review its current state before continuing.")))
 		return errors.New("local recovery state changed")
 	}
-	if !svc.localRecoveryOnly && command != "submit" && command != "delivered" && command != "redeliver" && record.ConnectionID != svc.connectionID {
+	if !svc.localRecoveryOnly && command != "submit" && command != "delivered" && command != "redeliver" &&
+		(record.ConnectionID != svc.connectionID || record.AuthProfile != svc.authProfile) {
 		return rejectChangedTaskConnection(output, request)
 	}
 	if command == "download-link" {
@@ -584,7 +590,7 @@ func executeRedelivery(writer *recordReceiptWriter, svc service, request taskReq
 		return errors.New("redelivery directory required")
 	}
 	if svc.token == "" {
-		token, connectionID, err := credentialForConnection(svc.host)
+		token, connectionID, authProfile, err := credentialForModelConnection(svc.host, "", writer.record.AuthProfile)
 		if err != nil {
 			code, message, next := credentialFailureDetails(err)
 			writeReceipt(writer.output, mergeFailure(result, receipt{FailurePhase: "validation", LocalErrorCode: code, ErrorMessage: message, NextAction: next}))
@@ -593,8 +599,9 @@ func executeRedelivery(writer *recordReceiptWriter, svc service, request taskReq
 		defer clearString(&token)
 		svc.token = token
 		svc.connectionID = connectionID
+		svc.authProfile = authProfile
 	}
-	if writer.record.ConnectionID != svc.connectionID {
+	if writer.record.ConnectionID != svc.connectionID || writer.record.AuthProfile != svc.authProfile {
 		return rejectChangedTaskConnection(writer.output, request)
 	}
 	writer.record.PendingRedeliveryIndex = &index

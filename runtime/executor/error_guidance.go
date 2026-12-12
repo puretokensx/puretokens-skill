@@ -49,9 +49,9 @@ func apiErrorAction(code string, status int) string {
 	case "auth_required", "invalid_api_key", "authentication_error":
 		return "Check the selected Pure Tokens connection in the host's own settings and its credential validity (or run puretokens-api auth status / auth set in a local terminal if using a unified connection file). Do not paste credentials into chat."
 	case "permission_denied", "query_denied", "model_not_allowed":
-		return "Check this API key's permission for the requested endpoint or model; for model-permission rejections, you may run anonymous models --groups to check which Pure Tokens Switch group lists this exact model, or contact Pure Tokens support. Do not replace the connection or switch models automatically."
+		return "Check this API key's permission for the requested endpoint or model; for model-permission rejections, run anonymous models --groups to look up the Pure Tokens Switch group, then either add that group in Switch (retaining existing groups) or add a model-scoped supplementary key in your local terminal via puretokens-api auth set --host <host> --name <profile> --models <model-list> (never paste keys into chat). Do not replace the connection or switch models automatically."
 	case "model_not_found":
-		return "Check the exact model ID and its declared availability with an explicit model query. Choose an alternative only with the user's agreement."
+		return "Check the exact model ID and run anonymous models --groups to see which Pure Tokens Switch group lists it; then either add that group in Switch (retaining existing groups) or add a model-scoped supplementary key in your local terminal via puretokens-api auth set --host <host> --name <profile> --models <model-list> (never paste keys into chat). Choose an alternative model only with the user's agreement."
 	case "invalid_request", "invalid_request_error", "invalid_parameter", "unsupported_parameter", "unsupported_operation":
 		return "Check the selected model's declared fields, values and operation, then correct the request while preserving the user's intent. Use preflight only if a separate check is requested."
 	case "request_too_large":
@@ -74,7 +74,9 @@ func apiErrorAction(code string, status int) string {
 	case status == 402:
 		return "The service returned HTTP 402 (payment or balance required). Visit the Pure Tokens official Wallet & Recharge page at https://console.puretokensx.com/wallet to check your balance and recharge as needed; also check this API key's allowance. No missing amount or successful retry is guaranteed."
 	case status == 403:
-		return "This endpoint denied the request. Check its permissions (for model-permission rejections, you may run anonymous models --groups to look up the Switch group) or contact Pure Tokens support; do not assume the credential itself is invalid."
+		return "This endpoint denied the request. Check its permissions (run anonymous models --groups to look up the Switch group, then either add that group in Switch retaining existing groups or add a model-scoped supplementary key locally via puretokens-api auth set --host <host> --name <profile> --models <model-list>) or contact Pure Tokens support; do not assume the credential itself is invalid."
+	case status == 404:
+		return "The service returned HTTP 404 (endpoint or model not available in this API key's active groups). Run anonymous models --groups to check which Pure Tokens Switch group lists this exact model, then add that group in Switch (retaining existing groups) or add a model-scoped supplementary key in your local terminal via puretokens-api auth set --host <host> --name <profile> --models <model-list> (never paste keys into chat). Do not switch models or resubmit automatically."
 	case status == 413:
 		return "The service returned HTTP 413 (request entity too large); no task was created. Compress or resize the attachment under the server limit, or provide a public HTTPS URL instead."
 	case status == 429:
