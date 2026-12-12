@@ -122,7 +122,7 @@ func (writer *supportReceiptWriter) summary(document map[string]json.RawMessage)
 	}
 	switch writer.command {
 	case "init", "doctor", "connection", "balance", "models", "model-groups", "preflight", "submit",
-		"status", "wait", "content", "download-link", "resume", "redeliver", "delivered", "evaluate", "audio", "audio-verify", "embedding", "rerank":
+		"status", "wait", "content", "download-link", "resume", "redeliver", "delivered", "evaluate", "audio", "audio-verify", "embedding", "rerank", "image-batch":
 		summary["command"] = writer.command
 	}
 	if writer.attempted {
@@ -208,4 +208,5 @@ var supportLocalErrorCodes = map[string]bool{
 	"audio_artifact_invalid": true, "audio_request_invalid": true, "audio_request_failed": true, "audio_response_invalid": true, "audio_output_unavailable": true,
 	"embedding_request_invalid": true, "embedding_request_failed": true, "embedding_response_invalid": true, "embedding_output_unavailable": true,
 	"rerank_request_invalid": true, "rerank_request_failed": true, "rerank_response_invalid": true, "rerank_output_unavailable": true,
+	"image_batch_request_invalid": true,
 }

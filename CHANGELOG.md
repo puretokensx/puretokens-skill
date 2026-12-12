@@ -4,6 +4,15 @@
 
 # Changelog
 
+## 2.1.0 - 2026-12-12
+
+### Features
+- **Bounded Multi-Image Batch Generation (`puretokens-api image-batch`)**: Added an image-only batch subcommand (`runtime/executor/image_batch.go`, `runtime/executor/main.go`) supporting `2–4` independent `generate`/`edit` image items in a single invocation (video, audio, and other modules remain single/serial; requests >4 images split cleanly per batch after delivery).
+  - **All-or-Nothing Offline Preflight**: Validates `--output-dir`, every item's model/parameters/attachments, and unique non-existing `record_path` values before issuing any HTTP request (`--dry-run` validates and returns `batch_status: "validated"` with 0 POSTs).
+  - **Independent Task Records & Immediate Circuit Breaker**: Persists an independent atomic `taskRecord` per submitted item and halts remaining submissions (`not_submitted`, 0 POSTs) immediately on `401`, `402`, `403`, `429`, `5xx`, transport failure, or `unknown` submission outcome.
+  - **Shared 90s Parallel Polling & Per-Item Resume**: Polls accepted pending items together in one bounded 90-second window, downloads/verifies completed artifacts immediately as they finish, and emits per-item `resume --host <id> --record <path> --output-dir <dir>` `next_command` hints without spawning concurrent executor processes or leaking prompts/credentials.
+- **Schemas, Tests & Skill Guidance**: Added `schemas/image-batch-request.schema.json` and `schemas/image-batch-receipt.schema.json`, updated `schemas/support-summary.schema.json` (`image-batch` allowlist), added Go unit & contract fixture coverage (`runtime/executor/image_batch_test.go`, `runtime/executor/schema_examples_test.go`, `test/executor-schema.test.mjs`), and updated `puretokens-image` entrypoints (`SKILL.md`, `references/workflows.md`, `references/executor-usage.md`).
+
 ## 2.0.0 - 2026-12-12
 
 ### Breaking Changes

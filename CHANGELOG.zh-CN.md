@@ -4,6 +4,15 @@
 
 # 更新日志
 
+## 2.1.0 - 2026-12-12
+
+### 新功能
+- **图片专用有界批量生成（`puretokens-api image-batch`）**：在原生执行器中新增图片批量子命令（`runtime/executor/image_batch.go`、`runtime/executor/main.go`），单次调用支持 `2～4` 张独立图片的生成或编辑（视频、音频及其他模块继续保持原有单条/串行策略；超过 4 张按每批 `≤4` 张交接后再跑下一批）。
+  - **全量离线预检（0 扣费）**：发送任何网络请求前统一校验 `--output-dir`、全部项目的模型/参数/本地附件与唯一非已有 `record_path`；任意一项不合法整批拦下（支持 `--dry-run` 返回 `batch_status: "validated"`，0 次 POST）。
+  - **独立任务记录与异常立即熔断**：为每张图片原子落盘各自独立的任务记录，按序提交并在遭遇 `401`/`402`/`403`/`429`/`5xx`、传输失败或提交状态 `unknown` 时立即熔断停发后续项（标记 `not_submitted`，0 扣费）。
+  - **共享 90 秒窗口并行轮询与单独续接**：在同一个 90 秒前台窗口内对所有已受理项并发轮询、完成一张即刻下载并做字节校验；超时未完成的项保留各自进度并附带 `resume --host <id> --record <路径> --output-dir <目录>` 指引，杜绝同一轮并发拉起多个执行器进程或泄露提示词与凭据。
+- **契约 Schema、测试与 Skill 指引同步**：新增 `schemas/image-batch-request.schema.json` 与 `schemas/image-batch-receipt.schema.json`，更新 `schemas/support-summary.schema.json`（允许 `image-batch`），补充 Go 单测与契约夹具校验（`runtime/executor/image_batch_test.go`、`runtime/executor/schema_examples_test.go`、`test/executor-schema.test.mjs`），并同步更新 `puretokens-image` 文档（`SKILL.md`、`references/workflows.md`、`references/executor-usage.md`）。
+
 ## 2.0.0 - 2026-12-12
 
 ### 架构精简与破坏性变更

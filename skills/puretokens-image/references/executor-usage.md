@@ -176,3 +176,22 @@ A recovered `failure_source=task_record` describes that historical failure, not 
 fresh API request. Legacy records with no evidence remain cause-unknown; do not
 assume they lack a permission, quota or content restriction to recommend a model
 switch. A transient failed status GET must not replace terminal cause evidence.
+
+## Bounded image batch (2-4 images)
+
+For 2 to 4 independent image requests (generation or edit), use `image-batch` in one executor invocation instead of spawning multiple concurrent executor processes:
+
+```text
+"/absolute/skills/.puretokens-executor/puretokens-api" image-batch --host codex --request "/absolute/batch.json" --delete-request --output-dir "/absolute/output-dir"
+```
+
+Request JSON envelope (`items` length strictly `2..4`, `kind` omitted or `"image"`):
+
+```text
+{"items":[{"label":"jp","operation":"generate","model":"gpt-image-2.6","prompt":"..."},{"label":"kr","operation":"generate","model":"gpt-image-2.6","prompt":"..."}]}
+```
+
+Execution guarantees:
+- **All-or-nothing offline preflight (0 POSTs)**: validates `--output-dir`, all item parameters, models, attachments, and distinct/new `record_path` values before any network call (`--dry-run` stops here and returns `batch_status: "validated"`).
+- **Independent records & immediate circuit breaker**: submits items sequentially into separate task records (`autoRecordPath` under `--output-dir` if `record_path` is omitted) and halts remaining submissions immediately (`not_submitted`, 0 POSTs) on `401`, `402`, `403`, `429`, `5xx`, network/transport failures, or `unknown` submission outcomes.
+- **Shared 90s parallel polling & individual resume**: polls all accepted pending tasks together in one bounded 90-second window and downloads/verifies completed artifacts as they arrive; any item still `pending` returns its own `record_path` and `resume` `next_command`. Hand off downloaded files and acknowledge each item's record separately with `delivered --method <tier>`.

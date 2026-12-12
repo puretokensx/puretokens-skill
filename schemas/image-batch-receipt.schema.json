@@ -1,0 +1,238 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puretokensx.com/schemas/image-batch-receipt.schema.json",
+  "title": "Native image batch executor machine receipt",
+  "type": "object",
+  "required": [
+    "ok",
+    "command",
+    "kind",
+    "batch_status",
+    "total_items",
+    "submitted_count",
+    "downloaded_count",
+    "pending_count",
+    "failed_count",
+    "not_submitted_count",
+    "next_step",
+    "next_action",
+    "items"
+  ],
+  "properties": {
+    "ok": {
+      "type": "boolean"
+    },
+    "command": {
+      "const": "image-batch"
+    },
+    "kind": {
+      "const": "image"
+    },
+    "batch_status": {
+      "enum": [
+        "completed",
+        "partial",
+        "pending",
+        "failed",
+        "validated"
+      ]
+    },
+    "dry_run": {
+      "type": "boolean"
+    },
+    "total_items": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "submitted_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "downloaded_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "pending_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "failed_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "not_submitted_count": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4
+    },
+    "circuit_broken": {
+      "type": "boolean"
+    },
+    "circuit_break_reason": {
+      "enum": [
+        "submission_unknown",
+        "authentication_failed",
+        "insufficient_balance",
+        "permission_denied",
+        "rate_limited",
+        "service_unavailable",
+        "transport_failed",
+        "submission_failed"
+      ]
+    },
+    "failure_phase": {
+      "enum": [
+        "validation",
+        "submission",
+        "status",
+        "content"
+      ]
+    },
+    "local_error_code": {
+      "type": "string"
+    },
+    "error_message": {
+      "type": "string"
+    },
+    "next_step": {
+      "enum": [
+        "deliver",
+        "wait",
+        "partial_deliver_and_resume",
+        "await_user",
+        "none"
+      ]
+    },
+    "next_action": {
+      "type": "string"
+    },
+    "support": {
+      "$ref": "support-summary.schema.json"
+    },
+    "timings_ms": {
+      "$ref": "timings.schema.json"
+    },
+    "items": {
+      "type": "array",
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "batch_index",
+          "status"
+        ],
+        "properties": {
+          "batch_index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "status": {
+            "enum": [
+              "downloaded",
+              "pending",
+              "failed",
+              "not_submitted",
+              "validated"
+            ]
+          },
+          "model": {
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "task_id": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._:-]{0,255}$(?![\\s\\S])"
+          },
+          "record_path": {
+            "type": "string"
+          },
+          "submission_outcome": {
+            "enum": [
+              "accepted",
+              "rejected",
+              "unknown",
+              "not_submitted"
+            ]
+          },
+          "task_status": {
+            "type": "string"
+          },
+          "requested_count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 8
+          },
+          "parameters": {
+            "$ref": "task-record.schema.json#/properties/parameters"
+          },
+          "downloaded_paths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "downloaded_indexes": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          "delivery_status": {
+            "type": "string"
+          },
+          "next_step": {
+            "type": "string"
+          },
+          "next_command": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reconciliation_required": {
+            "type": "boolean"
+          },
+          "retry_not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "failure_phase": {
+            "enum": [
+              "validation",
+              "submission",
+              "status",
+              "content"
+            ]
+          },
+          "api_error_code": {
+            "type": "string"
+          },
+          "local_error_code": {
+            "type": "string"
+          },
+          "error_message": {
+            "type": "string"
+          },
+          "next_action": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

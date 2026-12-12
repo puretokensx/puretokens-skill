@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puretokensx.com/schemas/image-batch-request.schema.json",
+  "title": "Bounded native image batch request (2 to 4 items)",
+  "type": "object",
+  "required": [
+    "items"
+  ],
+  "properties": {
+    "items": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "operation",
+          "model",
+          "prompt"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "record_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "const": "image"
+          },
+          "operation": {
+            "enum": [
+              "generate",
+              "edit"
+            ]
+          },
+          "media_operation": {
+            "type": "string"
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 160,
+            "pattern": "^(?!\\.{1,2}$)[A-Za-z0-9_.-]+(?: [A-Za-z0-9_.-]+)*(\\([A-Za-z0-9_.-]+\\))?$(?![\\s\\S])"
+          },
+          "prompt": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "\\S"
+          },
+          "parameters": {
+            "type": "object"
+          },
+          "attachments": {
+            "$ref": "executor-request.schema.json#/properties/attachments"
+          },
+          "poll": {
+            "$ref": "executor-request.schema.json#/properties/poll"
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

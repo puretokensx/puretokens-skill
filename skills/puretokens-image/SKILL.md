@@ -10,8 +10,9 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 ## 标准主流程
 
 1. **选模型与省读**：默认 `gpt-image-2.6` 或用户精确 ID（常用参数已内联：`n=1`、`image_size=1K|2K|4K` 默认 `1K`、`aspect_ratio=1:1|2:3|3:2|3:4|4:3|4:5|5:4|9:16|16:9|21:9` 默认 `1:1`、`quality=auto|low|medium|high`、`output_format=jpeg|png|webp|gif|svg` 默认 `jpeg`），常规默认请求无需先读 profile；查完整字段或其他模型只读 `references/profiles/<model>.json`，选型／别名才读 `references/model-index.json`。不先查余额、init、doctor、preflight 或实时目录。
-2. **一步生成并自动取回**：必须调用安装的原生执行器 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`），它是唯一 API 传输，固定请求 `https://api.puretokensx.com`（不得自行发 HTTP 或回退其他媒体 Skill、imagegen／Imagen、MCP、代理、Computer Use／浏览器）。简单 JSON 可直接 stdin heredoc 传入，或写 UTF-8 JSON 后带 `--delete-request` 自动清理临时文件：
-   `image --host <id> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--record <路径>`、`--dry-run`；命令超时 ≥150000ms）。
+2. **一步生成并自动取回**：必须调用安装的原生执行器 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`），它是唯一 API 传输，固定请求 `https://api.puretokensx.com`（不得自行发 HTTP 或回退其他媒体 Skill、imagegen／Imagen、MCP、代理、Computer Use／浏览器）。简单 JSON 可直接 stdin heredoc 传入，或写 UTF-8 JSON 后带 `--delete-request` 自动清理临时文件（命令超时 ≥150000ms）：
+   - **单张生成／编辑（或同一 brief 用 `n` 出多张候选）**：`image --host <id> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--record <路径>`、`--dry-run`）。
+   - **2～4 张独立图片批量生成（如“三个不同国籍的美女”、分别生成多张不同图片）**：单次调用 `image-batch --host <id> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--dry-run`）。请求 JSON 格式为 `{"items":[{...}, ...]}`（仅限 `image`，单批硬上限 4 项）；执行器会先离线全量预检（0 扣费）、按项顺序提交并写各自独立 task record（遇 `401`/`402`/`403`/`429`/`5xx`/网络或未知状态立即熔断停发后续项）、在共享 90 秒窗口内并行轮询并即时下载校验已完成图片，最后统一交接并用各 item 的 `record_path` 执行 `delivered`（未完成项按各自 `next_command` 用 `resume` 续等）。超过 4 张时按 ≤4 张分批，先完成上一批交付再跑下一批。严禁同一轮并发启动多个 `puretokens-api` 进程。
 3. **续接与如实交接**：先告知返回的 task_id 和状态；若 `next_step=wait`，按 `next_command` 执行 `resume --host <id> --record <记录> --output-dir <目录>`（默认累计 3 个 90 秒窗口，约 4.5 分钟）。按当前宿主可用方式交接已校验原文件（`attached`／`rendered_inline`／`path_presented`，详见 [客户端交付](../puretokens-update/references/host-delivery.md)）；实际交接后才显式带 `--method` 执行 `delivered`。授权产物交接后结束，不自动审美检查或再生成。
 
 ## 触发与意图
@@ -26,7 +27,7 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 
 仅明确生成／编辑才建任务；现有图标／图片走宿主检索，看图、OCR、写提示词不调执行器；用法读 puretokens-update，能力交给 puretokens-models；已有任务只续接。
 
-“分别给我 A、B、C 的 icon”是三份独立图片，按 [独立图片清单](references/workflows.md#独立图片清单) 逐项串行记录、生成和交付（不同轮并发）；“生成包含 A、B、C 的海报”是一份合成图；单张合影还是多张独立图不明确时先一句确认。同一 brief 候选图才用 `n`。编辑／参考保留每图角色及修改范围。
+“分别给我 A、B、C 三张图”是三份独立图片：2～4 张独立图片优先使用 `image-batch` 单次调用统一提交并并行取回（详细边界见 [独立图片清单](references/workflows.md#独立图片清单)）；超过 4 张按每批 ≤4 张交付完再做下一批；禁止在同一轮并发起多个独立 `puretokens-api` 进程。“生成包含 A、B、C 的海报”是一份合成图；单张合影还是多张独立图不明确时先一句确认。同一 brief 候选图才用 `n`。编辑／参考保留每图角色及修改范围。
 
 ## 简单请求短路径
 

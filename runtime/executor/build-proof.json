@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "2.0.0",
+  "version": "2.1.0",
   "toolchain": "go1.26.0",
-  "sourceSha256": "b21688ce1ab91b188dd9e0c738dc19ec82160e3f8256c495e3178f3d1b64f17e",
+  "sourceSha256": "caffbc69ae105a354e5eab61006117b72ad703c1edac768aa11af6d8152261f8",
   "inputs": {
     "runtime/executor/async_audio.go": "407c29aacda31db901aa574a775c9d42e460c547b37da45fa1125e0368a24b61",
     "runtime/executor/attachment_stream.go": "bee3e19b45682843aa606e9aec6dc416637727868bf2781c0699802ebf313d83",
@@ -30,13 +30,14 @@
     "runtime/executor/evaluation.go": "eb366ab17525c58882ef78feb3d41ee7e6467eb2c214bd0fc8594b3ff594afc7",
     "runtime/executor/go.mod": "0369a629ff3cf232ef99514dd0caec74fed4a238db5555ee4770859b4e210696",
     "runtime/executor/go.sum": "3840b96dacbf7e523f64628c59d22b4dbc0e6c2dcd861ed333546e979f49b2b1",
+    "runtime/executor/image_batch.go": "440bc37a8c14514b1a5d19653ba3ab3850155fa88b874c464940092e0e207f43",
     "runtime/executor/image_defaults.go": "21458a5d860db3323da516e47af80f23258f65c65532aaed622145744e9b4932",
     "runtime/executor/image_download_link.go": "06ea2bc190480f47eeed27faf51778ad28a38ef60522adb99e9bd0f6978c051b",
     "runtime/executor/image_output_format.go": "9de44038ee9fc2d58206b499c599b45280bca153c0a74d05d076bf5e5aa7f591",
     "runtime/executor/installation_guard.go": "4d896c9aa0af6ff28ed8d1f7905e083efc2dd3fa97933f2317ca59c3d5916019",
     "runtime/executor/kling_constraints.go": "3716ec9041c12398edde3ca7d8fb3b249dcb2331bb0fea7da91a52734f8786e3",
     "runtime/executor/kling_native.go": "23f0340b23ba8492bbcdae64e8a047e7ea3e6bdb7131873c8ff750386a8944c8",
-    "runtime/executor/main.go": "7bf6f122a23fff4e4a4dc84176636aa3907f4d66c3bc1e49a198bbd83c7f2740",
+    "runtime/executor/main.go": "cd01106d9e34332a37b760b674a94ed058cade3076c239e460b99e6644fe46d8",
     "runtime/executor/media_containers.go": "87d05189cc12108aca250bc7e76d2fc5e8cab200d080e12f66058fd5241e62f6",
     "runtime/executor/media_diagnostics.go": "5380a269cae150e7c8060e719f210c1d42ed0351f2b2b433db8d52d70a3bb288",
     "runtime/executor/media_validation.go": "9d2dc8d3836eb130f7bb5f597607b9f90987a1e00949108466cd7e582dbbf4ab",
@@ -64,7 +65,7 @@
     "runtime/executor/reviewed_media_policy.go": "3bcca32f132af9493d279bcb01d37450a5b2db0baac16feaaa472941b0d4a56b",
     "runtime/executor/reviewed_video_profiles.go": "5f54e58d351425056ba605c4e4ca1d65425999e96fadcaba0d32490a1ce725b8",
     "runtime/executor/sqlite_readonly.go": "6276bd8afdd97046cdaa4a4956124b0c13a6afbcd3f9c79b7ab93d67dc2417c9",
-    "runtime/executor/support_summary.go": "81d283f2484a5cbbc5a7fcb4ff732b4155ba6f2bf64af841c7082ca996b789fa",
+    "runtime/executor/support_summary.go": "d3d811b6364ae11e6797dd3a81d71799fedf315f24d3c364ae348bca01540d91",
     "runtime/executor/svg_validation.go": "91d632b701a6055435d01f11a024c45255dcd6d50a0c7833261fd0dff8f225ec",
     "runtime/executor/switch_cli_credentials.go": "c62012b596505bcb6daa31328d2d7561668b9c81efb2c7a703db3ec45741c506",
     "runtime/executor/task_record_failures.go": "b64da13b74a47575f1928d9d98b6239baa5058e4498b9075c2778ab0e7ca8885",
@@ -86,27 +87,27 @@
   "artifacts": {
     "darwin-amd64": {
       "path": "bin/puretokens-api-darwin-amd64",
-      "sha256": "ec52df9e113f3c461e8511248112e3cbe4373742a05d4313131ce49920b750a5"
+      "sha256": "5b5f991d6e4cd8fca911d07e24e805ba15978eed22d5be372ca0a5f20403eb2e"
     },
     "darwin-arm64": {
       "path": "bin/puretokens-api-darwin-arm64",
-      "sha256": "47ffb98655b80a0dc91e0a25e3fe819e267eb6a8186f3bf2b7d72a37f9be6f68"
+      "sha256": "a47dbcb56b722f81ff9b432b87e9e578b994acc789abc104c9b93a4aae6b8fde"
     },
     "linux-amd64": {
       "path": "bin/puretokens-api-linux-amd64",
-      "sha256": "69aaf6296d38ea4e43d10cbc6802e80273b0b86775516e1691fc2ba34ee38538"
+      "sha256": "9d66de16e429ddb2e1e5cdb99c3e18c5fbda56d08ade0b397246d172abddacb7"
     },
     "linux-arm64": {
       "path": "bin/puretokens-api-linux-arm64",
-      "sha256": "cdd7cb88c0d12cee8f40cf827081612b17c2595daa1051f4c7e6a214cffec056"
+      "sha256": "6342889f1802bdfc22a4d5242709f7ac0b1d3da36f31af29ba5d7e6f46ca8e0d"
     },
     "windows-amd64": {
       "path": "bin/puretokens-api-windows-amd64.exe",
-      "sha256": "a02e7f353d746c79a75cec82e25f1f78396bd11aec14d56cb5f90332aa62be6f"
+      "sha256": "5c0bf272e58ba487e5e918a2ee20b8a3b0e2c3278c6b1fb61627de073706cae5"
     },
     "windows-arm64": {
       "path": "bin/puretokens-api-windows-arm64.exe",
-      "sha256": "94e676522468659a21ed3cee1c6e44d2546fe47e9bf192e65c2f6ba119acc5ba"
+      "sha256": "3a12c7a162e0441be55f44289c04aa4939120c40ea2885244112a60e4ae53516"
     }
   }
 }

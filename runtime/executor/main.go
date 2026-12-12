@@ -309,9 +309,10 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		return errors.New("invalid command")
 	}
 	isOneStep := isOneStepCommand(command)
+	isBatch := command == "image-batch"
 	isTask := isOneStep || command == "submit" || command == "status" || command == "wait" || command == "content" || command == "download-link" || command == "resume" || command == "redeliver" || command == "delivered" || command == "preflight"
-	if !isTask && command != "init" && command != "doctor" && command != "connection" && command != "balance" && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) {
-		writeReceipt(output, validationFailure("Choose image, video, generate, resume, audio, evaluate, embedding, rerank, models, balance, doctor, init, connection, preflight, submit, status, wait, content, redeliver or delivered."))
+	if !isTask && !isBatch && command != "init" && command != "doctor" && command != "connection" && command != "balance" && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) {
+		writeReceipt(output, validationFailure("Choose image, image-batch, video, generate, resume, audio, evaluate, embedding, rerank, models, balance, doctor, init, connection, preflight, submit, status, wait, content, redeliver or delivered."))
 		return errors.New("unknown command")
 	}
 	if command == "evaluate" || command == "audio" || command == "audio-verify" || isRetrievalCommand(command) {
@@ -337,7 +338,19 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			return errors.New("incompatible synchronous command options")
 		}
 	}
-	if (*deleteRequest && *requestFile == "") || (*recordFile != "" && (!isTask || command == "preflight")) || (*dryRun && !isOneStep) || (*index != 0 && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (*outputDir != "" && !isOneStep && (*recordFile == "" || (command != "content" && command != "redeliver" && command != "resume"))) || (command == "delivered" && !validDeliveryMethod(*deliveryMethod)) || (*deliveryMethod != "" && command != "delivered") || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit" && !isOneStep) || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "") {
+	if isBatch {
+		unsupportedOption := false
+		flags.Visit(func(option *flag.Flag) {
+			if option.Name != "host" && option.Name != "request" && option.Name != "delete-request" && option.Name != "output-dir" && option.Name != "dry-run" {
+				unsupportedOption = true
+			}
+		})
+		if unsupportedOption || (*deleteRequest && *requestFile == "") {
+			writeJSON(output, imageBatchValidationFailure("image-batch accepts only --host, --request, --output-dir, optional --dry-run, and optional --delete-request. No API request was sent.", nil))
+			return errors.New("incompatible image-batch command options")
+		}
+	}
+	if !isBatch && ((*deleteRequest && *requestFile == "") || (*recordFile != "" && (!isTask || command == "preflight")) || (*dryRun && !isOneStep) || (*index != 0 && (*recordFile == "" || (command != "content" && command != "download-link" && command != "delivered" && command != "redeliver"))) || (*outputDir != "" && !isOneStep && (*recordFile == "" || (command != "content" && command != "redeliver" && command != "resume"))) || (command == "delivered" && !validDeliveryMethod(*deliveryMethod)) || (*deliveryMethod != "" && command != "delivered") || (command == "download-link" && *outputDir != "") || ((command == "resume" || command == "redeliver" || command == "delivered") && *recordFile == "") || (*recordFile != "" && *requestFile != "" && command != "submit" && !isOneStep) || (!isTask && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) && *requestFile != "")) {
 		writeReceipt(output, validationFailure("Use --request for media JSON (with optional --delete-request), --record for same-task recovery, --output-dir for one-step media/resume/content, --dry-run only with image/video/generate, and explicit --method (attached, rendered_inline or path_presented) with delivered. Never submit into an existing record."))
 		return errors.New("incompatible command options")
 	}
@@ -362,7 +375,11 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	if *requestFile != "" {
 		data, err := readBoundedFile(*requestFile, maxResponseBytes)
 		if err != nil || !json.Valid(data) {
-			writeReceipt(output, validationFailure("The request file must contain one readable JSON object; no API request was sent."))
+			if isBatch {
+				writeJSON(output, imageBatchValidationFailure("The request file must contain one readable JSON object; no API request was sent.", nil))
+			} else {
+				writeReceipt(output, validationFailure("The request file must contain one readable JSON object; no API request was sent."))
+			}
 			return errors.New("invalid request file")
 		}
 		input = bytes.NewReader(data)
@@ -428,6 +445,21 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			return executeDoctorCredentialFailure(output, svc, *host, err)
 		}
 		status, message, next := credentialFailureDetails(err)
+		if isBatch {
+			writeJSON(output, imageBatchReceipt{
+				OK:             false,
+				Command:        "image-batch",
+				Kind:           "image",
+				BatchStatus:    "failed",
+				FailurePhase:   "validation",
+				LocalErrorCode: status,
+				ErrorMessage:   message,
+				NextStep:       "await_user",
+				NextAction:     next,
+				Items:          []imageBatchItemReceipt{},
+			})
+			return err
+		}
 		result := receipt{}
 		if isTask {
 			if !validTaskID(request.TaskID) {
@@ -444,6 +476,9 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	if connectionID != "" && isTask && command != "preflight" && *recordFile == "" {
 		writeReceipt(output, validationFailure("This mapped connection requires an explicit task record for media submission and continuation. Preserve any existing task; never submit a replacement to create a record."))
 		return errors.New("mapped task record required")
+	}
+	if isBatch {
+		return executeImageBatch(*outputDir, input, *dryRun, output, svc)
 	}
 	if isOneStep {
 		return executeOneStepMedia(command, *recordFile, *outputDir, request, *dryRun, output, svc)

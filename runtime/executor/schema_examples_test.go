@@ -1175,6 +1175,50 @@ func TestContractExamples(t *testing.T) {
 		captureValue("adaptive-receipt", "executor-receipt.schema.json", guideReceipt(taskReceipt(taskRequest{Kind: "video", Operation: "generate", Model: "minimax_h3", Parameters: map[string]any{"aspect_ratio": "adaptive"}}, "schema-adaptive", "pending")))
 	})
 
+	t.Run("image batch request and receipt", func(t *testing.T) {
+		png := fixturePNG(t)
+		reqDoc := imageBatchRequest{
+			Items: []imageBatchItemRequest{
+				{Label: "country-1", Kind: "image", Operation: "generate", Model: "gpt-image-2.6", Prompt: "portrait one"},
+				{Label: "country-2", Kind: "image", Operation: "generate", Model: "gpt-image-2.6", Prompt: "portrait two"},
+			},
+		}
+		captureValue("image-batch-request", "image-batch-request.schema.json", reqDoc)
+		batchJSON, err := json.Marshal(reqDoc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		batchPosts := 0
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.Method == http.MethodPost && r.URL.Path == "/v1/images/generations":
+				batchPosts++
+				if batchPosts == 2 {
+					w.WriteHeader(http.StatusPaymentRequired)
+					io.WriteString(w, `{"error":{"code":"insufficient_balance","message":"low balance"}}`)
+					return
+				}
+				io.WriteString(w, fmt.Sprintf(`{"id":"batch-task-%d","status":"pending"}`, batchPosts))
+			case r.Method == http.MethodGet && strings.HasSuffix(r.URL.Path, "/content"):
+				w.Header().Set("Content-Type", "image/png")
+				w.Write(png)
+			case r.Method == http.MethodGet:
+				io.WriteString(w, `{"id":"batch-task-1","status":"completed"}`)
+			}
+		}))
+		defer server.Close()
+		svc := fixtureService(server)
+		svc.host = "codex"
+		svc.wait = func(context.Context, time.Duration) bool { return true }
+		outDir := t.TempDir()
+		var out bytes.Buffer
+		writer := &supportReceiptWriter{output: &out, host: "codex", command: "image-batch", timings: newCommandTimings()}
+		if err := executeImageBatch(outDir, bytes.NewReader(batchJSON), false, writer, svc); err != nil {
+			t.Fatalf("partial batch expected ok: %v out=%s", err, out.String())
+		}
+		capture("image-batch-partial-circuit-break", "image-batch-receipt.schema.json", out.Bytes())
+	})
+
 	if outputPath := os.Getenv("PURETOKENS_SCHEMA_EXAMPLES_OUT"); outputPath != "" {
 		data, err := json.MarshalIndent(examples, "", "  ")
 		if err != nil {

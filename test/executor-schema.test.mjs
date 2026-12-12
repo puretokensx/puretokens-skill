@@ -17,7 +17,8 @@ const schemaNames = [
   "audio-request.schema.json", "audio-receipt.schema.json", "audio-artifact-verify-request.schema.json",
   "model-groups-request.schema.json", "model-groups-receipt.schema.json", "timings.schema.json",
   "embedding-request.schema.json", "rerank-request.schema.json", "retrieval-receipt.schema.json",
-  "embedding-output.schema.json", "rerank-output.schema.json"
+  "embedding-output.schema.json", "rerank-output.schema.json",
+  "image-batch-request.schema.json", "image-batch-receipt.schema.json"
 ];
 const documents = await Promise.all(schemaNames.map(async (name) =>
   JSON.parse(await readFile(path.join(repositoryRoot, "schemas", name), "utf8"))));
@@ -619,4 +620,20 @@ test("schema evaluator fails closed and exercises branches, references and JSON 
   assert.deepEqual(conditional(2), []);
   assert.deepEqual(conditional("unknown"), []);
   for (const value of [1, 3, "other"]) assert.ok(conditional(value).length > 0);
+});
+
+test("image-batch schemas bound item count, image kind, and reject leaked prompts", () => {
+  const valid = example("image-batch-request");
+  assert.deepEqual(validators.get("image-batch-request.schema.json")(valid), []);
+  rejects("image-batch-request.schema.json", { items: [valid.items[0]] }, "minItems");
+  rejects("image-batch-request.schema.json", { items: [valid.items[0], valid.items[1], valid.items[0], valid.items[1], valid.items[0]] }, "maxItems");
+  rejects("image-batch-request.schema.json", { items: [{ ...valid.items[0], kind: "video" }, valid.items[1]] });
+  rejects("image-batch-request.schema.json", { items: valid.items, extra: true });
+
+  const receipt = example("image-batch-partial-circuit-break");
+  assert.deepEqual(validators.get("image-batch-receipt.schema.json")(receipt), []);
+  assert.equal(receipt.circuit_broken, true);
+  assert.equal(receipt.downloaded_count, 1);
+  assert.equal(receipt.failed_count, 1);
+  rejects("image-batch-receipt.schema.json", { ...receipt, items: [{ ...receipt.items[0], prompt: "leak" }] });
 });
