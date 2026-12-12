@@ -4,6 +4,11 @@
 
 # 更新日志
 
+## 2.3.0 - 2026-12-13
+
+- **对齐 `stepaudio-3-gen-preview` 全量参数**：为 `POST /v1/audio/generate` 正式开放结构化 `scripts`（`[{speaker?, text}]`，总字数 ≤ 1000）与全局 `instruction`（≤ 500，两者至少其一），支持可选 `roles`（`[{name, description}]`，总字数 ≤ 500）、`speed`（`0.5–2`）、`volume`（`0.1–2`）、`sample_rate`（`8000`/`16000`/`22050`/`24000`/`48000`）、`text_normalization`（`standard`/`enhanced`）及 `pronunciation_map`（JSON 对象 ≤ 4096 字节），同步更新原生执行器、JSON Schema 与音频 Skill 文档。
+- **修复 StepFun `stream_format` 协议差异**：对 `stepaudio-3-gen-preview` 上行请求不再发送 `stream_format`（避免阶跃上游在流式模式下拒绝 `wav` 返回 HTTP 400），同时保留 ElevenLabs 模型的 `stream_format=audio`。
+
 ## 2.2.0 - 2026-12-12
 
 - **404 / `model_not_found` 分组排查与双路径引导**：在 `puretokens-api` 错误引导、`model-groups.md` 与 `puretokens-audio` 中补全 `model_not_found` / HTTP `404` 及 `model_not_allowed` / HTTP `403` 的分组查询（`models --groups`）与双路径引导——既可在 Pure Tokens Switch 为当前 Key 补充对应分组，也可在本地为特定模型绑定补充 Key。

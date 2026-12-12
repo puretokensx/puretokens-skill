@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2.3.0 - 2026-12-13
+
+- **Full `stepaudio-3-gen-preview` `POST /v1/audio/generate` Alignment**: Enabled structured `scripts` (`[{speaker?, text}]`, total text up to 1,000 Unicode characters) alongside global `instruction` (up to 500 Unicode characters, at least one required), optional `roles` (`[{name, description}]`, total up to 500 Unicode characters), `speed` (`0.5–2`), `volume` (`0.1–2`), `sample_rate` (`8000`/`16000`/`22050`/`24000`/`48000`), `text_normalization` (`standard`/`enhanced`), and `pronunciation_map` (JSON object up to 4,096 bytes) across the native executor, JSON schemas, and audio Skill documentation.
+- **StepFun `stream_format` Fix**: Omitted `stream_format` on `stepaudio-3-gen-preview` upstream requests so `wav` and `mp3` responses never trigger StepFun's streaming-mode WAV HTTP 400 rejection, while preserving `stream_format=audio` for ElevenLabs models.
+
 ## 2.2.0 - 2026-12-12
 
 - **404 / `model_not_found` Group Guidance**: Extended `models --groups` troubleshooting guidance across `puretokens-api` error guidance, `model-groups.md`, and `puretokens-audio` so `model_not_found` / HTTP `404` and `model_not_allowed` / HTTP `403` errors present two clear resolution paths: adding the required group in Pure Tokens Switch or binding a model-scoped supplementary API key locally.

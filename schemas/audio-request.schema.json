@@ -366,8 +366,7 @@
         "operation",
         "model",
         "response_format",
-        "output_dir",
-        "instruction"
+        "output_dir"
       ],
       "properties": {
         "operation": {
@@ -391,8 +390,100 @@
           "minLength": 1,
           "maxLength": 500,
           "pattern": "\\S"
+        },
+        "scripts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "text"
+            ],
+            "properties": {
+              "speaker": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "\\S"
+              },
+              "text": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "pattern": "\\S"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "roles": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": [
+              "name",
+              "description"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "\\S"
+              },
+              "description": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500,
+                "pattern": "\\S"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "speed": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 2
+        },
+        "volume": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 2
+        },
+        "sample_rate": {
+          "type": "integer",
+          "enum": [
+            8000,
+            16000,
+            22050,
+            24000,
+            48000
+          ]
+        },
+        "text_normalization": {
+          "enum": [
+            "standard",
+            "enhanced"
+          ]
+        },
+        "pronunciation_map": {
+          "type": "object"
         }
       },
+      "anyOf": [
+        {
+          "required": [
+            "instruction"
+          ]
+        },
+        {
+          "required": [
+            "scripts"
+          ]
+        }
+      ],
       "additionalProperties": false
     },
     {

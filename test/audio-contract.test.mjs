@@ -59,9 +59,20 @@ test("reviewed embedded audio profiles, installed selection and request schema a
    request={...request,file:"/recording.wav",voice:"JBFqnCBsd6RMkjVDRZzb",response_format:"mp3",output_dir:"/output"};
   }else{
    assert.equal(variant.properties.instruction.maxLength,profile.max_instruction_characters);
+   assert.equal(!!variant.properties.scripts,!!profile.supports_scripts);
+   assert.equal(!!variant.properties.roles,!!profile.supports_roles);
    request={...request,instruction:"rain",response_format:"mp3",output_dir:"/output"};
    if(profile.duration_max) request.duration_seconds=profile.duration_min;
    if(profile.instrumental_required) request.instrumental=false;
+   if(profile.supports_scripts){
+    assert.deepEqual(validate({
+     operation:"generate",model:item.id,response_format:"wav",output_dir:"/output",
+     roles:[{name:"旁白",description:"沉稳男声"}],
+     scripts:[{speaker:"旁白",text:"开始了"},{text:"[雨声]"}],
+     speed:1.2,volume:0.8,sample_rate:24000,text_normalization:"enhanced",
+     pronunciation_map:{APU:"A P U"}
+    }),[],item.id+" scripts/roles");
+   }
   }
   assert.deepEqual(validate(request),[],item.id);
  }

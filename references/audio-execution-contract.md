@@ -63,8 +63,16 @@ account-session composer. That is a Web workspace limit, not the dedicated
 API-key route contract: the paired gateway documentation retains the Skill's
 500-character bound, and the gateway speech adapter does not apply the BFF
 composer validator. Do not import account-session limits as API parameter changes.
-StepFun sound sends only `model`, `instruction` (max 500), `response_format`, fixed
-`task=text_to_audio` and `stream_format=audio`. Transcription defaults to multipart
+StepFun sound (`stepaudio-3-gen-preview`) sends fixed `task=text_to_audio`, at least one
+of `instruction` (max 500 Unicode characters) or `scripts` (`[{speaker?, text}]`,
+combined `text` max 1000 Unicode characters), optional `roles` (`[{name, description}]`,
+both nonempty, combined max 500 Unicode characters), optional `speed` (0.5–2),
+`volume` (0.1–2), `sample_rate` (8000/16000/22050/24000/48000),
+`text_normalization` (`standard`|`enhanced`), `pronunciation_map` (JSON object,
+max 4096 bytes), and `response_format` (`mp3`|`wav`). It omits `stream_format`
+upstream because StepFun treats explicit `stream_format=audio` as streaming mode
+and rejects `wav` with HTTP 400; ElevenLabs sound/music/voice_change retain
+`stream_format=audio`. Transcription defaults to multipart
 `model`, `response_format=json`, and the original MP3/WAV/OGG file, at most 8 MiB.
 It does not send local paths, original filenames or upload to another service.
 The request file is bounded to 64 KiB; no implicit paid chunking or conversion.

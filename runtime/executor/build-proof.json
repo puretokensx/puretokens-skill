@@ -1,14 +1,14 @@
 {
   "schemaVersion": 1,
-  "version": "2.2.0",
+  "version": "2.3.0",
   "toolchain": "go1.26.0",
-  "sourceSha256": "ea5d61fd9cef08b15b398bb6bab278ac3a4895ffd06ab3aad499d0a60377ea75",
+  "sourceSha256": "50967fb221ca07036e490727ae6ed625c25168bb40ff7aa38e912c5c699a5453",
   "inputs": {
     "runtime/executor/async_audio.go": "407c29aacda31db901aa574a775c9d42e460c547b37da45fa1125e0368a24b61",
     "runtime/executor/attachment_stream.go": "bee3e19b45682843aa606e9aec6dc416637727868bf2781c0699802ebf313d83",
-    "runtime/executor/audio-profiles.json": "87be9782e0545c17ebe51035602c249735cd43ca7770934e48c3df8cb945c62e",
-    "runtime/executor/audio.go": "da255fc6d3c63db6148caeee29cc3cc434a2122b86e7dc6802b6fac7fbe4d00c",
-    "runtime/executor/audio_diagnostics.go": "cb71419c9dbe69fbb1626d3eb2bc9bc009f7c6f136d0d4065323d55f97633b89",
+    "runtime/executor/audio-profiles.json": "31ec6649b122e47971b62114f4657a5be585a3fba40eeae810ea57aac8ed67e0",
+    "runtime/executor/audio.go": "4c0de8165453a8cb488e81d4017be51cfc327281dff641344b7631bfd0570591",
+    "runtime/executor/audio_diagnostics.go": "064e5f413d67316e44998b9e69d58c95623702601303849bd3a69febeb692c56",
     "runtime/executor/audio_validation.go": "94afefd1632722f6c5cee5720346fb17c7823fc73ee620ff4dc14cf72b8250df",
     "runtime/executor/balance.go": "838f9b9896dfce80e1b4a5adb1502ad88344711047b218e44dd7ec68c2e2b0b0",
     "runtime/executor/build-config.json": "d952dc406aec67ab7d84dd844d783bc0b79a6ef05216c5da5aeee4762e09b33b",
@@ -87,27 +87,27 @@
   "artifacts": {
     "darwin-amd64": {
       "path": "bin/puretokens-api-darwin-amd64",
-      "sha256": "e13305bbc764a90a6325a404f3cba443b6e9fde49724eadcf11f6f66f5e906db"
+      "sha256": "d9d6f37fcb033b1a004010156c6acbcfca19a0394c8b8b2a623d0e27cda0d986"
     },
     "darwin-arm64": {
       "path": "bin/puretokens-api-darwin-arm64",
-      "sha256": "f884e8c7a82c71bfd8465b9d82a3d0d79ddb36cf40cf50897fc1d68c6149a6e4"
+      "sha256": "b4d5d2e2df2a1e270f8b2aa02bb70baa8cbdc4bdc6ad7253d05ff80251a5f7b9"
     },
     "linux-amd64": {
       "path": "bin/puretokens-api-linux-amd64",
-      "sha256": "0c55ff982ab5f538ebea8eb7f5071cf7699df5ff48f6365110be12b65bb30865"
+      "sha256": "bb9188ea1ae2423e7984f84b99c09e7743740e087309240f7dae4f691389a370"
     },
     "linux-arm64": {
       "path": "bin/puretokens-api-linux-arm64",
-      "sha256": "078c074439bec998a6fd27f8ebbcacd506e8d143e4807177b6b440704457b020"
+      "sha256": "bb9de5ea56412f9a3e3e271f2683399047e1491f6c528063cca54e9b32d8d6cb"
     },
     "windows-amd64": {
       "path": "bin/puretokens-api-windows-amd64.exe",
-      "sha256": "015bf343ddf3453ac7b28065b7bee00ad767eec8bdbd14a61f651379d16e5e6e"
+      "sha256": "b9c48d59e7686c9ca4c2ce1540f067020d7e922516940eb4f66e524a9dfc0126"
     },
     "windows-arm64": {
       "path": "bin/puretokens-api-windows-arm64.exe",
-      "sha256": "2c567fbd8e975fba4ed7e471464652513320b94daf2553b4cb791eafa86ff2e8"
+      "sha256": "c53112ef9a29799117d4bbbb79086a8c25b494443f1b6bfdd35162bf1e6a75f5"
     }
   }
 }

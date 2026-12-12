@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-07",
+  "reviewedAt": "2026-12-13",
   "scope": "reviewed_contract_not_live_availability",
   "defaults": {
     "speech": "stepaudio-2.5-tts",

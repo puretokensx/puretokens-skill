@@ -259,6 +259,15 @@ test("audio schemas distinguish local verification, synchronous text and binary 
     { file: "/private/extra.wav" }, { async: true }, { response_format: "url" },
     { output_dir: "relative" }, { model: "stepaudio-3-tts" }
   ]) rejects("audio-request.schema.json", { ...speech, ...extra });
+  const stepGenerateBase = { operation: "generate", model: "stepaudio-3-gen-preview", response_format: "wav", output_dir: "/output" };
+  rejects("audio-request.schema.json", stepGenerateBase);
+  for (const extra of [
+    { scripts: [] },
+    { instruction: "rain", sample_rate: 44100 },
+    { instruction: "rain", text_normalization: "bad" },
+    { instruction: "rain", roles: [{ name: "旁白" }] },
+    { instruction: "rain", scripts: [{ text: "rain", extra: true }] }
+  ]) rejects("audio-request.schema.json", { ...stepGenerateBase, ...extra });
   const transcript = example("audio-transcribe");
   for (const extra of [{task_id:"invented"}, {next_step:"wait"}, {delivery_status:"downloaded"}, {artifact:example("audio-speech").artifact}]) {
     rejects("audio-receipt.schema.json", { ...transcript, ...extra });

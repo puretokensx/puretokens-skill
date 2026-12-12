@@ -36,7 +36,7 @@ const maxAudioRequest = 64 << 10
 var audioProfileJSON []byte
 
 type audioProfile struct {
- ExecutorKind             string            `json:"executor_kind"`
+	ExecutorKind             string            `json:"executor_kind"`
 	Model                    string            `json:"model"`
 	Operation                string            `json:"operation"`
 	Path                     string            `json:"path"`
@@ -44,15 +44,24 @@ type audioProfile struct {
 	MaxInstructionCharacters int               `json:"max_instruction_characters"`
 	Voices                   map[string]string `json:"voices"`
 	SupportsInstruction      bool              `json:"supports_instruction"`
+	SupportsScripts          bool              `json:"supports_scripts"`
+	MaxScriptsCharacters     int               `json:"max_scripts_characters"`
+	SupportsRoles            bool              `json:"supports_roles"`
+	MaxRolesCharacters       int               `json:"max_roles_characters"`
 	Formats                  []string          `json:"formats"`
 	SpeedMin                 float64           `json:"speed_min"`
 	SpeedMax                 float64           `json:"speed_max"`
 	VolumeMin                float64           `json:"volume_min"`
 	VolumeMax                float64           `json:"volume_max"`
+	SampleRates              []int             `json:"sample_rates"`
+	TextNormalizations       []string          `json:"text_normalizations"`
+	SupportsPronunciationMap bool              `json:"supports_pronunciation_map"`
+	MaxPronunciationMapBytes int               `json:"max_pronunciation_map_bytes"`
 	SupportsHotwords         bool              `json:"supports_hotwords"`
 	TranscriptFormats        []string          `json:"transcript_formats"`
 	VoicePattern             string            `json:"voice_pattern"`
 	Task                     string            `json:"task"`
+	StreamFormat             string            `json:"stream_format"`
 	DurationMin              float64           `json:"duration_min"`
 	DurationMax              float64           `json:"duration_max"`
 	DurationMilliseconds     bool              `json:"duration_milliseconds"`
@@ -94,20 +103,35 @@ func audioProfilesFor(profilesRoot string) map[string]audioProfile {
 	return catalog.Models
 }
 
+type audioGenerateRole struct {
+	Name        string `json:"name,omitempty"`
+	Description string `json:"description,omitempty"`
+}
+
+type audioGenerateScript struct {
+	Speaker string `json:"speaker,omitempty"`
+	Text    string `json:"text"`
+}
+
 type audioRequest struct {
-	Operation       string   `json:"operation"`
-	Model           string   `json:"model"`
-	Input           string   `json:"input,omitempty"`
-	Instruction     string   `json:"instruction,omitempty"`
-	Voice           string   `json:"voice,omitempty"`
-	Speed           *float64 `json:"speed,omitempty"`
-	Volume          *float64 `json:"volume,omitempty"`
-	Hotwords        []string `json:"hotwords,omitempty"`
-	ResponseFormat  string   `json:"response_format,omitempty"`
-	File            string   `json:"file,omitempty"`
-	OutputDir       string   `json:"output_dir,omitempty"`
-	DurationSeconds *float64 `json:"duration_seconds,omitempty"`
-	Instrumental    *bool    `json:"instrumental,omitempty"`
+	Operation         string                `json:"operation"`
+	Model             string                `json:"model"`
+	Input             string                `json:"input,omitempty"`
+	Instruction       string                `json:"instruction,omitempty"`
+	Roles             []audioGenerateRole   `json:"roles,omitempty"`
+	Scripts           []audioGenerateScript `json:"scripts,omitempty"`
+	Voice             string                `json:"voice,omitempty"`
+	Speed             *float64              `json:"speed,omitempty"`
+	Volume            *float64              `json:"volume,omitempty"`
+	SampleRate        *int                  `json:"sample_rate,omitempty"`
+	TextNormalization string                `json:"text_normalization,omitempty"`
+	PronunciationMap  map[string]any        `json:"pronunciation_map,omitempty"`
+	Hotwords          []string              `json:"hotwords,omitempty"`
+	ResponseFormat    string                `json:"response_format,omitempty"`
+	File              string                `json:"file,omitempty"`
+	OutputDir         string                `json:"output_dir,omitempty"`
+	DurationSeconds   *float64              `json:"duration_seconds,omitempty"`
+	Instrumental      *bool                 `json:"instrumental,omitempty"`
 }
 
 type audioArtifact struct {
@@ -292,11 +316,139 @@ func decodeAudioRequest(data []byte) (audioRequest, error) {
 		for _, key := range []string{"instruction", "response_format", "output_dir"} {
 			allowed[key] = true
 		}
-		if strings.TrimSpace(request.Instruction) == "" {
-			return request, audioIssue("instruction", "required", 0)
+		if profile.SupportsScripts {
+			allowed["scripts"] = true
+			if _, exists := fields["instruction"]; exists {
+				if strings.TrimSpace(request.Instruction) == "" {
+					return request, audioIssue("instruction", "required", 0)
+				}
+				if utf8.RuneCountInString(request.Instruction) > profile.MaxInstructionCharacters {
+					return request, audioIssue("instruction", "max_characters", profile.MaxInstructionCharacters)
+				}
+			}
+			if rawScripts, exists := fields["scripts"]; exists {
+				items, ok := rawScripts.([]any)
+				if !ok || len(items) == 0 {
+					return request, audioIssue("scripts", "invalid_type", 0)
+				}
+				speakerLimit := profile.MaxRolesCharacters
+				if speakerLimit <= 0 {
+					speakerLimit = 500
+				}
+				scriptRunes := 0
+				for _, entry := range items {
+					obj, ok := entry.(map[string]any)
+					if !ok || obj == nil {
+						return request, audioIssue("scripts", "invalid_type", 0)
+					}
+					for key, val := range obj {
+						if (key != "text" && key != "speaker") || val == nil {
+							return request, audioIssue("scripts", "invalid_type", 0)
+						}
+					}
+					textVal, ok := obj["text"].(string)
+					if !ok || strings.TrimSpace(textVal) == "" {
+						return request, audioIssue("scripts", "invalid_type", 0)
+					}
+					if speakerRaw, hasSpeaker := obj["speaker"]; hasSpeaker {
+						speakerVal, ok := speakerRaw.(string)
+						if !ok || strings.TrimSpace(speakerVal) == "" || utf8.RuneCountInString(speakerVal) > speakerLimit {
+							return request, audioIssue("scripts", "invalid_type", 0)
+						}
+					}
+					scriptRunes += utf8.RuneCountInString(textVal)
+				}
+				if scriptRunes > profile.MaxScriptsCharacters {
+					return request, audioIssue("scripts", "max_characters", profile.MaxScriptsCharacters)
+				}
+			}
+			if strings.TrimSpace(request.Instruction) == "" && len(request.Scripts) == 0 {
+				return request, audioIssue("instruction", "required", 0)
+			}
+		} else {
+			if strings.TrimSpace(request.Instruction) == "" {
+				return request, audioIssue("instruction", "required", 0)
+			}
+			if utf8.RuneCountInString(request.Instruction) > profile.MaxInstructionCharacters {
+				return request, audioIssue("instruction", "max_characters", profile.MaxInstructionCharacters)
+			}
 		}
-		if utf8.RuneCountInString(request.Instruction) > profile.MaxInstructionCharacters {
-			return request, audioIssue("instruction", "max_characters", profile.MaxInstructionCharacters)
+		if profile.SupportsRoles {
+			allowed["roles"] = true
+			if rawRoles, exists := fields["roles"]; exists {
+				items, ok := rawRoles.([]any)
+				if !ok || len(items) == 0 {
+					return request, audioIssue("roles", "invalid_type", 0)
+				}
+				roleRunes := 0
+				for _, entry := range items {
+					obj, ok := entry.(map[string]any)
+					if !ok || obj == nil || len(obj) != 2 {
+						return request, audioIssue("roles", "invalid_type", 0)
+					}
+					nameVal, hasName := obj["name"].(string)
+					descVal, hasDesc := obj["description"].(string)
+					if !hasName || !hasDesc || strings.TrimSpace(nameVal) == "" || strings.TrimSpace(descVal) == "" {
+						return request, audioIssue("roles", "invalid_type", 0)
+					}
+					roleRunes += utf8.RuneCountInString(nameVal) + utf8.RuneCountInString(descVal)
+				}
+				if roleRunes > profile.MaxRolesCharacters {
+					return request, audioIssue("roles", "max_characters", profile.MaxRolesCharacters)
+				}
+			}
+		}
+		if profile.SpeedMin > 0 {
+			allowed["speed"] = true
+			if request.Speed != nil && (math.IsNaN(*request.Speed) || math.IsInf(*request.Speed, 0) ||
+				*request.Speed < profile.SpeedMin || *request.Speed > profile.SpeedMax) {
+				return request, audioIssue("speed", "out_of_range", 0)
+			}
+		}
+		if profile.VolumeMin > 0 {
+			allowed["volume"] = true
+			if request.Volume != nil && (math.IsNaN(*request.Volume) || math.IsInf(*request.Volume, 0) ||
+				*request.Volume < profile.VolumeMin || *request.Volume > profile.VolumeMax) {
+				return request, audioIssue("volume", "out_of_range", 0)
+			}
+		}
+		if len(profile.SampleRates) > 0 {
+			allowed["sample_rate"] = true
+			if request.SampleRate != nil {
+				supported := false
+				for _, rate := range profile.SampleRates {
+					if *request.SampleRate == rate {
+						supported = true
+						break
+					}
+				}
+				if !supported {
+					return request, audioIssue("sample_rate", "unsupported", 0)
+				}
+			}
+		}
+		if len(profile.TextNormalizations) > 0 {
+			allowed["text_normalization"] = true
+			if _, exists := fields["text_normalization"]; exists && !contains(profile.TextNormalizations, request.TextNormalization) {
+				return request, audioIssue("text_normalization", "unsupported", 0)
+			}
+		}
+		if profile.SupportsPronunciationMap {
+			allowed["pronunciation_map"] = true
+			if rawMap, exists := fields["pronunciation_map"]; exists {
+				obj, ok := rawMap.(map[string]any)
+				if !ok || obj == nil {
+					return request, audioIssue("pronunciation_map", "invalid_type", 0)
+				}
+				encodedMap, err := json.Marshal(obj)
+				limit := profile.MaxPronunciationMapBytes
+				if limit <= 0 {
+					limit = 4096
+				}
+				if err != nil || len(encodedMap) > limit {
+					return request, audioIssue("pronunciation_map", "out_of_range", limit)
+				}
+			}
 		}
 		if profile.DurationMax > 0 {
 			allowed["duration_seconds"] = true
@@ -391,7 +543,35 @@ func prepareAudioBody(request audioRequest) ([]byte, string, error) {
 				body["instruction"] = request.Instruction
 			}
 		} else {
-			body["instruction"], body["task"], body["stream_format"] = request.Instruction, audioProfiles()[request.Model].Task, "audio"
+			profile := audioProfiles()[request.Model]
+			body["task"] = profile.Task
+			if profile.StreamFormat != "" {
+				body["stream_format"] = profile.StreamFormat
+			}
+			if request.Instruction != "" {
+				body["instruction"] = request.Instruction
+			}
+			if len(request.Roles) > 0 {
+				body["roles"] = request.Roles
+			}
+			if len(request.Scripts) > 0 {
+				body["scripts"] = request.Scripts
+			}
+			if request.Speed != nil {
+				body["speed"] = *request.Speed
+			}
+			if request.Volume != nil {
+				body["volume"] = *request.Volume
+			}
+			if request.SampleRate != nil {
+				body["sample_rate"] = *request.SampleRate
+			}
+			if request.TextNormalization != "" {
+				body["text_normalization"] = request.TextNormalization
+			}
+			if request.PronunciationMap != nil {
+				body["pronunciation_map"] = request.PronunciationMap
+			}
 			if request.DurationSeconds != nil {
 				body["duration_seconds"] = *request.DurationSeconds
 			}

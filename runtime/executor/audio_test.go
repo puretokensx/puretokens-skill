@@ -116,8 +116,11 @@ func TestAudioSynchronousBinaryAndTranscript(t *testing.T) {
 				if body["output_dir"] != nil || body["operation"] != nil || body["async"] != nil {
 					t.Error("local/audio task fields leaked")
 				}
-				if operation == "generate" && (body["task"] != "text_to_audio" || body["stream_format"] != "audio") {
-					t.Error("wrong sound protocol")
+				if operation == "generate" {
+					_, hasStream := body["stream_format"]
+					if body["task"] != "text_to_audio" || hasStream {
+						t.Errorf("wrong sound protocol: task=%v hasStream=%v", body["task"], hasStream)
+					}
 				}
 				return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"audio/wav"}}, Body: io.NopCloser(bytes.NewReader(audioWAVFixture()))}, nil
 			})
@@ -463,5 +466,97 @@ func TestAudioAttachmentSymlinkRejected(t *testing.T) {
 	}, func(*http.Request) (*http.Response, error) { calls++; return nil, errors.New("unexpected") })
 	if err == nil || calls != 0 || result["submission_outcome"] != "not_submitted" {
 		t.Fatal("symlink read as audio")
+	}
+}
+
+func TestAudioStepFunGenerateScriptsRolesAndOptions(t *testing.T) {
+	t.Run("scripts-only-omits-instruction-and-stream-format", func(t *testing.T) {
+		var forwarded map[string]any
+		calls := 0
+		result, err, _ := audioCLI(t, "generate", func(r map[string]any) {
+			delete(r, "instruction")
+			r["scripts"] = []map[string]any{
+				{"text": "[细微的风声掠过屋檐]"},
+				{"speaker": "旁白", "text": "（轻声）开始吧。"},
+			}
+		}, func(r *http.Request) (*http.Response, error) {
+			calls++
+			json.NewDecoder(r.Body).Decode(&forwarded)
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"audio/wav"}}, Body: io.NopCloser(bytes.NewReader(audioWAVFixture()))}, nil
+		})
+		if err != nil || calls != 1 || result["ok"] != true {
+			t.Fatalf("scripts-only generate failed: %v err=%v", result, err)
+		}
+		if _, hasStream := forwarded["stream_format"]; hasStream {
+			t.Fatalf("unexpected stream_format forwarded: %v", forwarded)
+		}
+		if _, hasInstruction := forwarded["instruction"]; hasInstruction {
+			t.Fatalf("unexpected empty instruction forwarded: %v", forwarded)
+		}
+		if forwarded["task"] != "text_to_audio" || forwarded["response_format"] != "wav" {
+			t.Fatalf("unexpected base fields: %v", forwarded)
+		}
+		scripts, _ := forwarded["scripts"].([]any)
+		if len(scripts) != 2 {
+			t.Fatalf("expected 2 forwarded scripts, got %v", forwarded["scripts"])
+		}
+	})
+
+	t.Run("full-options-forwarded", func(t *testing.T) {
+		var forwarded map[string]any
+		calls := 0
+		result, err, _ := audioCLI(t, "generate", func(r map[string]any) {
+			r["roles"] = []map[string]any{{"name": "地勤", "description": "沉稳利落的青年男性"}}
+			r["scripts"] = []map[string]any{{"speaker": "地勤", "text": "（专注）检查完毕。"}}
+			r["speed"] = 1.25
+			r["volume"] = 1.5
+			r["sample_rate"] = 24000
+			r["text_normalization"] = "enhanced"
+			r["pronunciation_map"] = map[string]any{"APU": "A P U"}
+		}, func(r *http.Request) (*http.Response, error) {
+			calls++
+			json.NewDecoder(r.Body).Decode(&forwarded)
+			return &http.Response{StatusCode: 200, Header: http.Header{"Content-Type": {"audio/wav"}}, Body: io.NopCloser(bytes.NewReader(audioWAVFixture()))}, nil
+		})
+		if err != nil || calls != 1 || result["ok"] != true {
+			t.Fatalf("full-options generate failed: %v err=%v", result, err)
+		}
+		if _, hasStream := forwarded["stream_format"]; hasStream {
+			t.Fatalf("unexpected stream_format forwarded: %v", forwarded)
+		}
+		if forwarded["speed"] != 1.25 || forwarded["volume"] != 1.5 || forwarded["sample_rate"] != float64(24000) ||
+			forwarded["text_normalization"] != "enhanced" || jsonObject(forwarded["pronunciation_map"])["APU"] != "A P U" {
+			t.Fatalf("missing optional StepFun fields: %v", forwarded)
+		}
+	})
+
+	rejects := map[string]func(map[string]any){
+		"neither-instruction-nor-scripts": func(r map[string]any) { delete(r, "instruction") },
+		"empty-scripts":                   func(r map[string]any) { delete(r, "instruction"); r["scripts"] = []any{} },
+		"scripts-oversize":                func(r map[string]any) { r["scripts"] = []map[string]any{{"text": strings.Repeat("音", 1001)}} },
+		"scripts-extra-key":               func(r map[string]any) { r["scripts"] = []map[string]any{{"text": "ok", "extra": 1}} },
+		"roles-oversize":                  func(r map[string]any) { r["roles"] = []map[string]any{{"name": "A", "description": strings.Repeat("声", 500)}} },
+		"role-missing-description":        func(r map[string]any) { r["roles"] = []map[string]any{{"name": "A"}} },
+		"invalid-sample-rate":             func(r map[string]any) { r["sample_rate"] = 44100 },
+		"invalid-text-normalization":      func(r map[string]any) { r["text_normalization"] = "bad" },
+		"pronunciation-map-oversize":      func(r map[string]any) { r["pronunciation_map"] = map[string]any{"k": strings.Repeat("a", 4100)} },
+		"scripts-on-elevenlabs": func(r map[string]any) {
+			r["model"] = "eleven_text_to_sound_v2"
+			r["response_format"] = "mp3"
+			r["duration_seconds"] = 5
+			r["scripts"] = []map[string]any{{"text": "rain"}}
+		},
+	}
+	for name, change := range rejects {
+		t.Run("reject-"+name, func(t *testing.T) {
+			calls := 0
+			result, err, _ := audioCLI(t, "generate", change, func(*http.Request) (*http.Response, error) {
+				calls++
+				return nil, errors.New("unexpected network call")
+			})
+			if err == nil || calls != 0 || result["submission_outcome"] != "not_submitted" {
+				t.Fatalf("invalid StepFun generate (%s) was not rejected offline: calls=%d result=%v err=%v", name, calls, result, err)
+			}
+		})
 	}
 }

@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-07",
+  "reviewedAt": "2026-12-13",
   "volume_min": 0.1,
   "volume_max": 2,
   "model": "stepaudio-2.5-tts",

@@ -1,15 +1,35 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-07",
+  "reviewedAt": "2026-12-13",
   "model": "stepaudio-3-gen-preview",
   "operation": "generate",
   "path": "/v1/audio/generate",
   "content_type": "application/json",
   "max_instruction_characters": 500,
+  "supports_scripts": true,
+  "max_scripts_characters": 1000,
+  "supports_roles": true,
+  "max_roles_characters": 500,
+  "speed_min": 0.5,
+  "speed_max": 2,
+  "volume_min": 0.1,
+  "volume_max": 2,
+  "sample_rates": [
+    8000,
+    16000,
+    22050,
+    24000,
+    48000
+  ],
+  "text_normalizations": [
+    "standard",
+    "enhanced"
+  ],
+  "supports_pronunciation_map": true,
+  "max_pronunciation_map_bytes": 4096,
   "formats": [
     "mp3",
     "wav"
   ],
-  "task": "text_to_audio",
-  "stream_format": "audio"
+  "task": "text_to_audio"
 }

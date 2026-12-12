@@ -53,8 +53,7 @@ ASR Max/Pro 依赖网关将供应商 SSE 聚合为最终 JSON；不能把半段�
 }
 ```
 
-本地最多 500 字符；执行器补固定 `task=text_to_audio`、`stream_format=audio`。
-不接收 scripts、音色附件、音乐任务或流式选项，StepFun 音乐按 music-usage.md 的异步工作流执行；music_v2_5 按专用指南执行同步 music_sync。
+`stepaudio-3-gen-preview` 支持 `instruction`（≤500 字符）与结构化 `scripts`（`[{"speaker": "旁白", "text": "（轻声）..."}, {"text": "[风声与脚步声]"}]`，`speaker` 可选，所有 `text` 合计 ≤1000 字符；台词语气用 `()`，纯音效／BGM 用 `[]`）至少提供其一；另支持可选 `roles`（`[{"name": "...", "description": "..."}]` 同填，合计 ≤500 字符）、`speed`（0.5–2）、`volume`（0.1–2）、`sample_rate`（8000/16000/22050/24000/48000）、`text_normalization`（`standard`/`enhanced`）、`pronunciation_map`（JSON 对象，≤4096 字节），输出支持 MP3/WAV。执行器自动补固定 `task=text_to_audio`，且对 `stepaudio-3-gen-preview` 不发送 `stream_format`（避免上游流式模式拒绝 WAV）；不接收参考音频附件、音乐任务或流式选项。StepFun 音乐按 music-usage.md 的异步工作流执行；music_v2_5 按专用指南执行同步 music_sync。
 
 ## 结果与再次交付
 

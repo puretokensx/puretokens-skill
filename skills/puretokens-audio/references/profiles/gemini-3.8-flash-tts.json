@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-11-07",
+  "reviewedAt": "2026-12-13",
   "model": "gemini-3.8-flash-tts",
   "operation": "speech",
   "executor_kind": "audio_task",
