@@ -141,12 +141,12 @@ func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRe
 		filePath := att.Path
 		isTemp := false
 
-		if (partMIME == "image/png" || partMIME == "image/jpeg") && partSize > imageOptimizeMinBytes && !strings.EqualFold(att.Field, "mask") {
+		if strings.HasPrefix(partMIME, "image/") {
 			var raw bytes.Buffer
 			if copyErr := files[i].copyTo(&raw); copyErr != nil {
 				return "", "", nil, false, copyErr
 			}
-			memBytes, partMIME, partName = maybeOptimizeReferenceImage(raw.Bytes(), partMIME, att.Field, partName)
+			memBytes = raw.Bytes()
 			partSize = int64(len(memBytes))
 		} else if request.Kind == "video" && !strings.HasPrefix(partMIME, "image/") && isVideoAttachmentExt(att.Path) && partSize > videoOptimizeMinBytes {
 			if tmpPath, vidMIME, vidName, newSize, transcoded := maybeOptimizeReferenceVideo(att.Path, partSize, partMIME, partName); transcoded {

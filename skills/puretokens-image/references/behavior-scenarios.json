@@ -46,7 +46,7 @@
     {
       "id": "image-distinct-assets",
       "when": "one request contains multiple distinct image briefs or assets",
-      "then": "Determine the requested deliverables and whether they are existing resources, independently generated images, or one explicitly combined design. An explicit request to generate each separate brief authorizes that finite list, not extra variants: use one prompt and unique task record per brief, deliver each before the next, and never map distinct briefs to n or silently merge/drop items. Do not ask the user to choose the first item when scope is clear. Stop on failure, unknown submission or exhausted pending windows; preserve completed items and resume only the correct original task. Resource retrieval alone never authorizes paid generation."
+      "then": "Determine the requested deliverables and whether they are existing resources, independently generated images, or one explicitly combined design. An explicit request to generate each separate brief authorizes that finite list, not extra variants: use one prompt and unique task record per brief, deliver each before the next stage (up to four explicitly independent requests may use one image-batch with shared fields, then delivered-batch after actual handoffs), and never map distinct briefs to n or silently merge/drop items. Do not ask the user to choose the first item when scope is clear. Stop on failure, unknown submission or exhausted pending windows; preserve completed items and resume only the correct original task. Resource retrieval alone never authorizes paid generation."
     },
     {
       "id": "image-existing-brand-icons",

@@ -90,6 +90,27 @@
         "neverMapDifferentBriefsToN": true,
         "noRedundantFirstItemQuestion": true,
         "deliverBeforeNextSubmission": true,
+        "submissionUnit": "one_single_request_or_one_explicit_bounded_group_of_independent_briefs",
+        "boundedGroup": {
+          "command": "image-batch",
+          "maxItems": 4,
+          "offlinePreflightAll": true,
+          "sequentialSubmissions": true,
+          "waitSeconds": 90,
+          "sharedFieldsExpandedLocally": true,
+          "acknowledgeAfterActualHandoff": "delivered-batch",
+          "compactSuccessOnly": true
+        },
+        "production": {
+          "command": "image-plan",
+          "oneExplicitStagePerInvocation": true,
+          "requiresReviewedPriorDelivery": true,
+          "privateRecipeSeparateFromTaskRecord": true,
+          "state": "image-state",
+          "userDecisions": "image-note",
+          "reviewOnly": "image-preview",
+          "guide": "references/production.md"
+        },
         "stopOnFailureUnknownOrExhaustedPending": true,
         "resumeWithoutRegeneratingDeliveredItems": true,
         "completionRequiresEveryRequestedAttachment": true

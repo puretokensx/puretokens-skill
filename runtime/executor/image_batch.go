@@ -3,7 +3,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
@@ -23,20 +22,24 @@ const (
 )
 
 type imageBatchItemRequest struct {
-	Label          string         `json:"label,omitempty"`
-	RecordPath     string         `json:"record_path,omitempty"`
-	Kind           string         `json:"kind,omitempty"`
-	Operation      string         `json:"operation"`
-	MediaOperation string         `json:"media_operation,omitempty"`
-	Model          string         `json:"model"`
-	Prompt         string         `json:"prompt"`
-	Parameters     map[string]any `json:"parameters,omitempty"`
-	Attachments    []attachment   `json:"attachments,omitempty"`
-	Poll           *pollRequest   `json:"poll,omitempty"`
+	Parts          map[string]*string `json:"parts,omitempty"`
+	DependsOn      []string           `json:"depends_on,omitempty"`
+	Label          string             `json:"label,omitempty"`
+	RecordPath     string             `json:"record_path,omitempty"`
+	Kind           string             `json:"kind,omitempty"`
+	Operation      string             `json:"operation,omitempty"`
+	MediaOperation string             `json:"media_operation,omitempty"`
+	Model          string             `json:"model,omitempty"`
+	Prompt         string             `json:"prompt,omitempty"`
+	Parameters     map[string]any     `json:"parameters,omitempty"`
+	Attachments    []attachment       `json:"attachments,omitzero"`
+	Poll           *pollRequest       `json:"poll,omitempty"`
 }
 
 type imageBatchRequest struct {
-	Items []imageBatchItemRequest `json:"items"`
+	journal *stageJournal
+	Shared  *imageBatchItemRequest  `json:"shared,omitempty"`
+	Items   []imageBatchItemRequest `json:"items"`
 }
 
 type imageBatchItemReceipt struct {
@@ -58,6 +61,7 @@ type imageBatchItemReceipt struct {
 	NextCommand            []string       `json:"next_command,omitempty"`
 	ReconciliationRequired bool           `json:"reconciliation_required,omitempty"`
 	RetryNotBefore         string         `json:"retry_not_before,omitempty"`
+	ExpiresAt              string         `json:"expires_at,omitempty"`
 	FailurePhase           string         `json:"failure_phase,omitempty"`
 	APIErrorCode           string         `json:"api_error_code,omitempty"`
 	LocalErrorCode         string         `json:"local_error_code,omitempty"`
@@ -112,24 +116,41 @@ func decodeImageBatchRequest(input io.Reader) (imageBatchRequest, error) {
 		return imageBatchRequest{}, errors.New("image-batch request exceeds size limit")
 	}
 	var req imageBatchRequest
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	if err := decoder.Decode(&req); err != nil {
+	if strictLocal(data, &req) != nil {
 		return imageBatchRequest{}, errors.New("invalid image-batch request JSON")
-	}
-	var extra any
-	if decoder.Decode(&extra) != io.EOF {
-		return imageBatchRequest{}, errors.New("image-batch request must contain one JSON object")
 	}
 	if len(req.Items) < minImageBatchItems || len(req.Items) > maxImageBatchItems {
 		return imageBatchRequest{}, errors.New("image-batch requires 2 to 4 items per batch")
 	}
+	seen := make(map[string]bool)
 	for i := range req.Items {
 		label, err := validateBatchLabel(req.Items[i].Label)
 		if err != nil {
 			return imageBatchRequest{}, err
 		}
 		req.Items[i].Label = label
+		if privateReference([]byte(label)) {
+			return imageBatchRequest{}, invalidRecipe
+		}
+		if len(req.Items[i].DependsOn) > 0 {
+			return imageBatchRequest{}, errors.New("Dependent items require separate, confirmed stages.")
+		}
+		item, e := expandImage(req.Shared, req.Items[i])
+		if e != nil {
+			return imageBatchRequest{}, e
+		}
+		if req.Shared != nil {
+			identity := item
+			identity.Label = ""
+			identity.RecordPath = ""
+			identity.Poll = nil
+			key := hashLocal(identity)
+			if seen[key] {
+				return imageBatchRequest{}, errors.New("Duplicate shared image requests require distinct briefs or an explicit single-brief count.")
+			}
+			seen[key] = true
+		}
+		req.Items[i] = item
 	}
 	return req, nil
 }
@@ -217,6 +238,7 @@ func itemReceiptFromReceipt(batchIndex int, label, recordPath, status string, r 
 		NextCommand:            r.NextCommand,
 		ReconciliationRequired: r.ReconciliationRequired,
 		RetryNotBefore:         r.RetryNotBefore,
+		ExpiresAt:              r.ExpiresAt,
 		FailurePhase:           r.FailurePhase,
 		APIErrorCode:           r.APIErrorCode,
 		LocalErrorCode:         code,
@@ -300,12 +322,15 @@ func recordBatchWindowEnded(recordPath string, deferred bool, host, outputDir st
 	res.RetryNotBefore = record.RetryNotBefore
 	res.WaitWindowsCompleted = record.WaitWindowsCompleted
 	res.WaitOutcome = "window_ended"
-	if deferred {
-		res.WaitOutcome = "retry_deferred"
-	}
 	res.NextStep = "wait"
 	res.NextAction = "The task is still processing. Use resume with this task record to continue waiting and download when ready; do not submit again."
+	if deferred && retryDelay(record.RetryNotBefore, svc.clock()) > 0 {
+		res.WaitOutcome = "retry_deferred"
+		res.NextStep = "await_user"
+		res.NextAction = "Keep this task and respect retry_not_before. Do not resume automatically."
+	}
 	if record.WaitWindowsCompleted >= limit {
+		res.NextStep = "await_user"
 		res.NextAction = "The task is still processing after the automatic wait windows. Keep its record path and ask whether to continue with resume later; do not submit again."
 	}
 	return withUnifiedResumeHint(res, host, recordPath, outputDir), nil
@@ -316,6 +341,16 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 	if err != nil {
 		writeJSON(output, imageBatchValidationFailure(err.Error(), nil))
 		return err
+	}
+	return executeImageGroup(outputDir, req, dryRun, output, svc)
+}
+
+// Single-item tails are reachable only through an explicitly selected plan stage.
+func executeImageGroup(outputDir string, req imageBatchRequest, dryRun bool, output io.Writer, svc service) error {
+	svc.offlineProfiles = true
+	svc.imageSnapshots = make(map[string]attachment)
+	if svc.imageProfiles == nil {
+		svc.imageProfiles = make(map[string]modelProfile)
 	}
 	if !dryRun {
 		if err := validateExistingOutputDir(outputDir); err != nil {
@@ -367,7 +402,7 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 			itemReceipts[i].NextAction = "Use resume with an existing task record to continue a prior task."
 			continue
 		}
-		if err := validateTaskRequest(tr); err != nil {
+		if err := svc.validateMedia(tr); err != nil {
 			preflightFailed = true
 			fail := validationFailure("Correct the image request parameters before starting the batch.")
 			fail.LocalErrorCode = "media_request_invalid"
@@ -377,7 +412,7 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 			itemReceipts[i].NextAction = fail.NextAction
 			continue
 		}
-		if err := prepareProfileRequest(&tr, svc); err != nil {
+		if err := svc.prepareMedia(&tr); err != nil {
 			preflightFailed = true
 			fail := mediaRequestFailure(tr, err)
 			itemReceipts[i].FailurePhase = fail.FailurePhase
@@ -457,6 +492,9 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 		return errors.New("image-batch preflight failed")
 	}
 
+	if req.journal != nil && req.journal.check(prepared) != nil {
+		return localStop(output, "duplicate_request_or_changed_asset")
+	}
 	if dryRun {
 		writeJSON(output, imageBatchReceipt{
 			OK:                true,
@@ -531,6 +569,9 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 	circuitBreakReason := ""
 	submittedCount := 0
 
+	if req.journal != nil && req.journal.begin() != nil {
+		return localStop(output, "checkpoint_failed")
+	}
 	// Phase 1: Sequential submit with independent atomic task records and immediate circuit breaker.
 	for i := range prepared {
 		if circuitBroken {
@@ -540,13 +581,29 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 			itemReceipts[i].NextAction = "Stopped submitting remaining items after an earlier batch error; no API request was sent for this item."
 			continue
 		}
+		if req.journal != nil && req.journal.reserve(i) != nil {
+			circuitBroken = true
+			circuitBreakReason = "submission_failed"
+			itemReceipts[i].Status = "not_submitted"
+			itemReceipts[i].SubmissionOutcome = "not_submitted"
+			itemReceipts[i].LocalErrorCode = "checkpoint_failed"
+			itemReceipts[i].FailurePhase = "validation"
+			itemReceipts[i].ErrorMessage = "Could not reserve the request. Check the plan before continuing."
+			continue
+		}
 		var submitBuf bytes.Buffer
 		submitErr := executeRecordedTask("submit", recordPaths[i], prepared[i], 0, "", &submitBuf, itemSvcs[i])
 		submitted, parseErr := decodeInnerReceipt(&submitBuf)
 		if submitErr != nil || parseErr != nil || !submitted.OK {
 			if parseErr == nil {
 				itemReceipts[i] = itemReceiptFromReceipt(i, req.Items[i].Label, recordPaths[i], "failed", submitted)
-				if broken, reason := shouldCircuitBreakBatch(submitted); broken {
+				if submitted.ReconciliationRequired || submitted.LocalErrorCode == "task_record_unavailable" || submitted.LocalErrorCode == "task_record_write_failed" {
+					circuitBroken = true
+					circuitBreakReason = "submission_failed"
+				} else if submitted.Status == "unknown" || submitted.OK {
+					circuitBroken = true
+					circuitBreakReason = "submission_unknown"
+				} else if broken, reason := shouldCircuitBreakBatch(submitted); broken {
 					circuitBroken = true
 					circuitBreakReason = reason
 				}
@@ -721,7 +778,7 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 				Model:          itemReceipts[p.batchIndex].Model,
 				TaskID:         itemReceipts[p.batchIndex].TaskID,
 				Status:         "pending",
-				NextStep:       "wait",
+				NextStep:       "await_user",
 				FailurePhase:   "status",
 				LocalErrorCode: "api_request_cancelled",
 				ErrorMessage:   "The foreground batch wait was interrupted before completion. This task ID and record are preserved.",
@@ -734,12 +791,14 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 		if uerr == nil {
 			itemReceipts[p.batchIndex] = itemReceiptFromReceipt(p.batchIndex, req.Items[p.batchIndex].Label, p.recordPath, "pending", updated)
 		} else {
-			itemReceipts[p.batchIndex].Status = "pending"
-			itemReceipts[p.batchIndex].NextStep = "wait"
-			if res := withUnifiedResumeHint(receipt{NextStep: "wait"}, svc.host, p.recordPath, outputDir); len(res.NextCommand) > 0 {
-				itemReceipts[p.batchIndex].NextCommand = res.NextCommand
-			}
-			itemReceipts[p.batchIndex].NextAction = "Use resume with this task record to continue waiting and download when ready; do not submit again."
+			it := &itemReceipts[p.batchIndex]
+			it.Status = "pending"
+			it.NextStep = "await_user"
+			it.NextCommand = nil
+			it.FailurePhase = "status"
+			it.LocalErrorCode = "task_record_unavailable"
+			it.ErrorMessage = "Wait progress could not be saved."
+			it.NextAction = "Preserve the task ID and check the original record before continuing."
 		}
 	}
 
@@ -784,6 +843,16 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 		ok = true
 	}
 
+	for _, it := range itemReceipts {
+		if it.Status == "pending" && it.NextStep == "await_user" {
+			nextStep = "await_user"
+			if downloadedCount > 0 {
+				nextStep = "deliver"
+			}
+			nextAction = "Hand off verified files first. Check each pending record and respect deferred waits or interruptions. Do not automatically continue stopped items."
+			break
+		}
+	}
 	receiptOut := imageBatchReceipt{
 		OK:                 ok,
 		Command:            "image-batch",
@@ -809,6 +878,19 @@ func executeImageBatch(outputDir string, rawInput io.Reader, dryRun bool, output
 				receiptOut.ErrorMessage = it.ErrorMessage
 				break
 			}
+		}
+	}
+	if j := req.journal; j != nil && notSubmittedCount > 0 {
+		for i, it := range itemReceipts {
+			if it.Status == "not_submitted" {
+				j.cursor.NotSubmitted = append(j.cursor.NotSubmitted, i)
+			}
+		}
+		if saveProject(j.project.file("cursor"), j.cursor, false) != nil {
+			receiptOut.OK = false
+			ok = false
+			receiptOut.LocalErrorCode = "checkpoint_failed"
+			receiptOut.ErrorMessage = "Preserve the per-item receipts. The project cursor could not be updated."
 		}
 	}
 	writeJSON(output, receiptOut)

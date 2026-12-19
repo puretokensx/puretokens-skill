@@ -1,6 +1,9 @@
 package main
 
-import "strings"
+import (
+	"net/http"
+	"strings"
+)
 
 // This is a local orchestration hint, never authorization to create a task.
 // Recompute after record persistence/handoff checks, which can change success.
@@ -66,6 +69,8 @@ func apiErrorAction(code string, status int) string {
 		return "The service could not complete this request. Offer a later retry or contact Pure Tokens support if it persists; do not infer a credential or balance problem."
 	case "task_not_found", "task_expired":
 		return "Check the original task ID, media kind and receipt. Do not search for other tasks or assume a refund; contact Pure Tokens support if the original task should remain available."
+	case "artifact_gone":
+		return "The generated image has expired past its 24-hour retention period (or an earlier unarchived artifact is no longer available). Do not call download-link, retry content, or automatically resubmit; ask the user to start a new generation if they still need an image."
 	}
 	// HTTP status describes this request only; never invent a public API code.
 	switch {
@@ -79,6 +84,8 @@ func apiErrorAction(code string, status int) string {
 		return "The service returned HTTP 404 (endpoint or model not available in this API key's active groups). Run anonymous models --groups to check which Pure Tokens Switch group lists this exact model, then add that group in Switch (retaining existing groups) or add a model-scoped supplementary key in your local terminal via puretokens-api auth set --host <host> --name <profile> --models <model-list> (never paste keys into chat). Do not switch models or resubmit automatically."
 	case status == 413:
 		return "The service returned HTTP 413 (request entity too large); no task was created. Compress or resize the attachment under the server limit, or provide a public HTTPS URL instead."
+	case status == 410:
+		return "The generated image has expired past its 24-hour retention period (HTTP 410; or an earlier unarchived artifact is no longer available). Do not call download-link, retry content, or automatically resubmit; ask the user to start a new generation if they still need an image."
 	case status == 429:
 		return "Honor any returned retry_not_before or Retry-After. Otherwise offer a later retry; do not infer insufficient balance from HTTP 429."
 	case status >= 500:
@@ -118,6 +125,8 @@ func guideFailure(result receipt) receipt {
 		boundary = "Keep this task ID. Stop automatic waiting; on explicit continuation check this same task once. Never submit a replacement or infer a refund."
 	case imageLinkFallbackEligible(result):
 		boundary = "The image is generated but attachment download failed. Preserve these download diagnostics. Run download-link once for this same task and index, then present only the validated temporary link for the user to click. Do not fetch the link, retry content, mark delivered or generate again. Link failure stops; refresh only on explicit user request."
+	case result.TaskID != "" && result.FailurePhase == "content" && (result.APIErrorCode == "artifact_gone" || result.HTTPStatus == http.StatusGone):
+		boundary = "Stop automatic retrieval. Do not call download-link, retry content, or submit a replacement automatically; ask the user whether they want to start a new generation."
 	case result.TaskID != "" && result.FailurePhase == "content":
 		boundary = "Stop automatic retrieval. Keep this task ID and index; another retrieval requires an explicit user request. Repeated failure requires investigation of existing sanitized support, timings_ms and content_transfer, not repeated continuation prompts or diagnostic refetches. Reuse a verified local file when available. Do not submit a replacement or switch models."
 	case result.TaskID != "" && terminalFailure(result.Status):

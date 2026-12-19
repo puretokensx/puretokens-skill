@@ -5,23 +5,17 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑视频、
 
 # Pure Tokens Video
 
-宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
+宿主绑定与本地失败停止：首次调用前按当前应用或用户指定绑定 host，全程沿用，不从目录推断。遇 `active_connection_*`、`workbuddy_*`、`host_credential_adapter_unavailable` 即停，保留用户原任务和已有 task ID。不得自动调用 connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借凭据。仅明确重查或有可验证新依据才原 host 查一次，换宿主须用户指定。“继续生成”本身不是重查、换宿主或重提授权。本次未发送不代表此前未提交。
 
 ## 标准主流程
 
 1. **选模型与省读**：默认 `MiniMax-H3` 或用户精确 ID（常用参数已内联：`duration=1..15` 默认 `5`、`resolution=768p`、`aspect_ratio=16:9|9:16|1:1|4:3|3:4|21:9|adaptive` 默认 `16:9`；H3 参考仅支持公网 HTTPS URL，旧 `minimax_h3` 不是别名），普通文生视频无需先读 profile；查完整字段、附件传输或其他模型只读 `references/profiles/<model>.json`，选型／别名才读 `references/model-index.json`。不先查余额、init、doctor、preflight 或实时目录。
 2. **一步提交与等待**：必须调用安装的原生执行器 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`），它是唯一 API 传输，固定请求 `https://api.puretokensx.com`（不得自行发 HTTP 或回退通用视频／其他媒体 Skill、imagegen／Imagen、MCP、代理、Computer Use／浏览器）。简单 JSON 可直接 stdin heredoc 传入，或写 UTF-8 JSON 后带 `--delete-request` 自动清理临时文件（用户要求“等它生成完”加 `"poll":{"wait_until_complete":true}`）：
-   `video --host <id> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--record <路径>`、`--dry-run`；命令超时 ≥150000ms，带大视频附件建议 ≥180000ms；不对用户承诺具体生成时长）。
-3. **统一续接与交接**：先告知返回的 task_id 和状态；若 `next_step=wait`，按 `next_command` 执行 `resume --host <id> --record <记录> --output-dir <目录>`（默认累计 7 个 90 秒窗口≈10.5 分钟；`wait_until_complete=true` 最多 10 窗口≈15 分钟；自动下载视频索引 0 及显式尾帧索引 1）。按当前宿主可用方式交接已校验原文件（`attached`／`rendered_inline`／`path_presented`，详见 [客户端交付](../puretokens-update/references/host-delivery.md)）；实际交接后才显式带 `--method` 执行 `delivered`。授权产物交接后结束，不自动审美检查或再生成。
-
-## 触发与意图
+   `video --compact --host <id> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--record <路径>`、`--dry-run`；命令超时 ≥150000ms，带大视频附件建议 ≥180000ms；不对用户承诺具体生成时长）。
+3. **统一续接与交接**：先告知返回的 task_id 和状态；若 `next_step=wait`，按 `next_command` 执行 `resume --host <id> --record <记录> --output-dir <目录>`（默认累计 7 个 90 秒窗口≈10.5 分钟；`wait_until_complete=true` 最多 10 窗口≈15 分钟；自动下载视频索引 0 及显式尾帧索引 1）。按当前宿主可用方式交接已校验原文件（详见 [客户端交付](../puretokens-update/references/host-delivery.md)）；实际交接后才显式带 `--method` 执行 `delivered`。授权产物交接后结束，按用户要求质检，不自动再生成。
 
 <!-- generated:operations -->
-| 用户需求 | 命令与请求 | 返回方式 | 恢复与交付 |
-| --- | --- | --- | --- |
-| 视频生成／编辑 | `video`；`kind=video` | 异步；一步提交并有界等待90秒自动取回 | 原任务 `resume`；按实际等级交接后 `delivered`（`attached`／`rendered_inline`／`path_presented`） |
-
-下载回执本身不等于交接；按当前宿主能力优先原生附件（`attached`）或对话内渲染（`rendered_inline`），无媒体输出工具的终端会话给出已校验绝对路径（`path_presented`）且不冒充附件；文本须展示校验后的结果。未知提交不证明未处理或未扣费，均不自动重发。
+`video`（`kind=video`）一次提交、记录、等待 90 秒并取回。已下载仍须实际交接。优先附件 `attached` 或内联 `rendered_inline`，仅展示已校验绝对路径用 `path_presented`。未知提交不证明未扣费，禁止自动重发。
 <!-- /generated:operations -->
 
 仅明确生成／编辑创建新任务；分析视频、写脚本／提示词不调执行器；用法读 puretokens-update，能力交给 puretokens-models；已有任务只用 `resume` 续接。
@@ -45,5 +39,5 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑视频、
 
 普通请求不读取按需说明；结果优先交付实际附件（无附件工具时给出已校验路径），失败只给一个有证据的下一步，不展示命令／整份 JSON。
 - Grok 编辑读 [编辑限制](references/grok-edit.md)；非默认组合与独立尾帧读 [新增参数](references/reviewed-video-usage.md)（仅精确 Super Vega Pro 的 `return_last_frame=true`，requested_count=1，索引 0 是视频、1 是尾帧，逐份交接）。
-- Kling 六个精确 ID 的 `media_operation=native_video` 读 [专用指南](references/kling-native-usage.md)；Wan 原生读 [专用指南](references/wan-native-usage.md)；多阶段读 [组合流程](references/workflows.md)。
+- 仅六个 `kling-video-*` 型号的 `media_operation=native_video` 读 [专用指南](references/kling-native-usage.md)。`kling-4.5-preview` 与 Seedance 2.6 的帧和参考规则见 [新增参数](references/reviewed-video-usage.md)。Wan 原生读 [专用指南](references/wan-native-usage.md)；多阶段读 [组合流程](references/workflows.md)。
 - 失败／费用读 [失败指南](references/failure-guide.md)；换模型读 [模型建议](references/model-alternatives.md)；分组读 [线上分组](references/model-groups.md)；宿主／异常／契约见 `../puretokens-update/references/desktop-hosts.md`、`references/behavior-scenarios.json`、`references/execution-contract.json`、`references/task-receipt.json`。

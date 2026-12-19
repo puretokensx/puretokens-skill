@@ -9,7 +9,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
-	"strconv"
+	"slices"
 )
 
 // One-step media orchestration: submit -> atomically persist task_id -> bounded
@@ -71,10 +71,13 @@ func downloadMissingRecordedArtifacts(recordPath, outputDir string, svc service)
 	var allIndexes []int
 	var lastReceipt receipt
 	for _, idx := range indexes {
+		if record.PendingRedeliveryIndex != nil && *record.PendingRedeliveryIndex != idx || record.PendingRedeliveryIndex == nil && slices.Contains(record.Delivered, idx) {
+			continue
+		}
 		if existingPath, ok := record.Downloaded[idx]; ok {
 			if proof, hasProof := record.DownloadProofs[idx]; hasProof &&
 				validDownloadProof(proof, artifactKind(record.Kind, idx)) &&
-				timedDownloadProof(nil, existingPath, proof) {
+				taskArtifactFormatMatches(record.request(), idx, proof.MediaType) && svc.checkDownloadProof(existingPath, proof) {
 				allPaths = append(allPaths, existingPath)
 				allIndexes = append(allIndexes, idx)
 				continue
@@ -103,6 +106,12 @@ func downloadMissingRecordedArtifacts(recordPath, outputDir string, svc service)
 	if lastReceipt.TaskID == "" {
 		lastReceipt = taskReceipt(record.request(), record.TaskID, record.Status)
 		lastReceipt.RecordPath = recordPath
+	}
+	if record.deliveryComplete() {
+		lastReceipt.DeliveryStatus = "delivered"
+		lastReceipt.NextStep = "done"
+		lastReceipt.DeliveredIndexes = record.Delivered
+		return lastReceipt, nil
 	}
 	lastReceipt.OK = true
 	lastReceipt.DownloadedPaths = allPaths
@@ -232,6 +241,3 @@ func executeUnifiedResume(recordPath, outputDir string, output io.Writer, svc se
 	writeReceipt(output, delivered)
 	return dlErr
 }
-
-// Suppress unused import if strconv is needed in future extensions.
-var _ = strconv.Itoa

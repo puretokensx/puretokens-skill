@@ -121,19 +121,20 @@ func taskReceipt(request taskRequest, id, status string) receipt {
 
 // A safe field name alone does not make arbitrary request text safe to persist.
 // Keep a conservative projection even for malformed requests and imported records.
+var parameterPatterns = map[string]*regexp.Regexp{
+	"size":            regexp.MustCompile(`^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$`),
+	"image_size":      regexp.MustCompile(`^[1-9][0-9]?[Kk]$`),
+	"aspect_ratio":    regexp.MustCompile(`^(auto|adaptive|[1-9][0-9]{0,2}:[1-9][0-9]{0,2})$`),
+	"resolution":      regexp.MustCompile(`^[1-9][0-9]{0,3}[pPkK]$`),
+	"strength":        regexp.MustCompile(`^(LOW|MID|HIGH)$`),
+	"quality":         regexp.MustCompile(`^(auto|low|medium|high|xhigh|max)$`),
+	"output_format":   regexp.MustCompile(`^(png|jpeg|webp|gif|svg)$`),
+	"response_format": regexp.MustCompile(`^(url|mp3|wav)$`),
+}
+
 func safeParameterString(key, text string) bool {
-	patterns := map[string]string{
-		"size":            `^(auto|[1-9][0-9]{0,4}x[1-9][0-9]{0,4})$`,
-		"image_size":      `^[1-9][0-9]?[Kk]$`,
-		"aspect_ratio":    `^(auto|adaptive|[1-9][0-9]{0,2}:[1-9][0-9]{0,2})$`,
-		"resolution":      `^[1-9][0-9]{0,3}[pPkK]$`,
-		"strength":        `^(LOW|MID|HIGH)$`,
-		"quality":         `^(auto|low|medium|high|xhigh|max)$`,
-		"output_format":   `^(png|jpeg|webp|gif|svg)$`,
-		"response_format": `^(url|mp3|wav)$`,
-	}
-	pattern, ok := patterns[key]
-	return ok && regexp.MustCompile(pattern).MatchString(text)
+	pattern := parameterPatterns[key]
+	return pattern != nil && pattern.MatchString(text)
 }
 func mergeFailure(current, failure receipt) receipt {
 	current.OK = false
@@ -146,6 +147,21 @@ func mergeFailure(current, failure receipt) receipt {
 	current.LocalErrorCode = failure.LocalErrorCode
 	return current
 }
+func parseTaskExpiresAt(body []byte) string {
+	var response map[string]any
+	if json.Unmarshal(body, &response) != nil || response == nil {
+		return ""
+	}
+	raw, ok := response["expires_at"].(string)
+	if !ok || raw == "" {
+		return ""
+	}
+	if _, err := time.Parse(time.RFC3339, raw); err != nil {
+		return ""
+	}
+	return raw
+}
+
 func applyTaskStatus(result receipt, body []byte, httpStatus int) (receipt, error) {
 	id, state, reconcile, code := parseKindTaskIdentity(result.Kind, body, false)
 	if code != "" {
@@ -174,6 +190,11 @@ func applyTaskStatus(result receipt, body []byte, httpStatus int) (receipt, erro
 	if !terminalSuccess(state) && state != "pending" && state != "queued" && state != "processing" && state != "running" && state != "in_progress" {
 		result.Status = "unknown"
 		return mergeFailure(result, receipt{FailurePhase: "status", ErrorMessage: "The API returned an unsupported task state.", NextAction: "Keep this task ID and check its status later; do not resubmit."}), errors.New("unknown task state")
+	}
+	if terminalSuccess(state) {
+		if exp := parseTaskExpiresAt(body); exp != "" {
+			result.ExpiresAt = exp
+		}
 	}
 	return result, nil
 }

@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "2.3.0",
-  "checkedAt": "2026-11-29",
-  "method": "Version 1.0.7 candidate: slim pure-Go executor with version-decoupled skills.zip updates, one-step image/video/generate + unified resume commands, Switch unified connection handoff contract, restored 90-second wait budgets, and 5 flagship host focus (codex, claude-desktop, deepseek-harness, zcode, opencode). Real-host acceptance remains pending.",
+  "version": "2.4.0",
+  "checkedAt": "2026-12-19",
+  "method": "2.4.0 candidate. Offline executor fixtures and local packaging checks only. Real-host acceptance remains pending.",
   "guide": "references/host-acceptance-guide.md",
   "evidence": [],
   "hosts": [
@@ -622,5 +622,12 @@
         "nativeAttachmentDelivery": "pending"
       }
     }
-  ]
+  ],
+  "stablePublicationException": {
+    "kind": "maintainer-approved-pending-acceptance",
+    "version": "2.4.0",
+    "approved": true,
+    "approvedAt": "2026-12-19",
+    "reason": "The maintainer directed publication of 2.4.0 on 2026-12-19 after review of the offline checks and untested live generation. All 268 outstanding host/OS checks remain pending. This decision applies only to 2.4.0 and does not authorize paid tests."
+  }
 }

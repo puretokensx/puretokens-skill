@@ -30,7 +30,14 @@ func executeImageDownloadLink(output io.Writer, svc service, request taskRequest
 	defer cancel()
 	body, status, retry, code, message, err := svc.request(ctx, http.MethodGet, statusPath("image", request.TaskID)+"/download-link?index="+strconv.Itoa(request.Index), nil, "")
 	if err != nil || status != http.StatusOK {
-		failure := apiFailure("content", status, retry, code, message, "The same-task download link is unavailable. Keep the original task and download diagnostics; do not retry automatically or generate again.")
+		next := "The same-task download link is unavailable. Keep the original task and download diagnostics; do not retry automatically or generate again."
+		if status == http.StatusGone || code == "artifact_gone" {
+			next = apiErrorAction("artifact_gone", http.StatusGone)
+			if message == "" {
+				message = publicErrorMessages["artifact_gone"]
+			}
+		}
+		failure := apiFailure("content", status, retry, code, message, next)
 		failure.LocalErrorCode = "download_link_unavailable"
 		writeReceipt(output, withRetry(mergeFailure(result, failure), retry, svc.clock()))
 		return errors.New("download link unavailable")
@@ -80,6 +87,7 @@ func imageLinkFallbackEligible(result receipt) bool {
 	if result.OK || result.Kind != "image" || !validTaskID(result.TaskID) || !terminalSuccess(result.Status) ||
 		result.ReconciliationRequired || result.SubmissionOutcome == "unknown" || result.FailurePhase != "content" || result.RequestedCount < 1 ||
 		result.APIErrorCode != "" || result.RetryAfterSecs != 0 || result.RetryNotBefore != "" ||
+		result.HTTPStatus == http.StatusGone || result.APIErrorCode == "artifact_gone" ||
 		(result.HTTPStatus != 0 && result.HTTPStatus != http.StatusOK) {
 		return false
 	}

@@ -4,6 +4,12 @@
 
 # Changelog
 
+## 2.4.0 - 2026-12-19
+
+- Added `seedance-2.6`, `seedance-2.6-flash` and `kling-4.5-preview` with model-specific duration, resolution, audio and reference checks. A lone end frame cannot silently become the start frame.
+- Added shared image requests, local versioned prompt sections, dependency-aware stages and project checkpoints. New local review and handoff commands keep technical completion separate from creative acceptance.
+- Added compact success receipts, optional local metrics and offline image validation. Original reference image bytes are preserved during transport. Updated the installed catalog and documented image expiry and recovery.
+
 ## 2.3.0 - 2026-12-13
 
 - **Full `stepaudio-3-gen-preview` `POST /v1/audio/generate` Alignment**: Enabled structured `scripts` (`[{speaker?, text}]`, total text up to 1,000 Unicode characters) alongside global `instruction` (up to 500 Unicode characters, at least one required), optional `roles` (`[{name, description}]`, total up to 500 Unicode characters), `speed` (`0.5–2`), `volume` (`0.1–2`), `sample_rate` (`8000`/`16000`/`22050`/`24000`/`48000`), `text_normalization` (`standard`/`enhanced`), and `pronunciation_map` (JSON object up to 4,096 bytes) across the native executor, JSON schemas, and audio Skill documentation.

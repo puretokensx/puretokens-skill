@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-evaluate",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Evaluate",
   "description": "Use when the current Pure Tokens connection should evaluate text or structured text with Jev: classification, choice, rubric scoring or yes/no judgments.",
@@ -163,5 +163,5 @@
     "neverAutomaticallyRetries": true,
     "noMediaFallback": true
   },
-  "sourceSha256": "a5618b6f7027756f4408ed0fcea6e50d12d4b11522a76fd098a76992f0a71dc1"
+  "sourceSha256": "d510b123c50b12a7c2af11082c55ca6799c401f19b86a46aed7f7a1bbfd09d77"
 }

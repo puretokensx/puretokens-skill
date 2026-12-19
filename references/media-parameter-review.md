@@ -8,6 +8,23 @@ defaults and publication wording apply only to their dated snapshots. See
 the versioned acceptance records for publication evidence and the current
 profiles for executable parameter rules.
 
+## Public catalog and frame roles - 2026-12-19 (2.4.0)
+
+The anonymous public catalog grew from 54 to 57 media IDs. The three additions
+are `seedance-2.6`, `seedance-2.6-flash` and `kling-4.5-preview`. Existing
+projected model rows were unchanged. The Web production revision `fc9cc1600`
+documents the controls in `docs/architecture/media-request-contract.md`.
+The Kling text operation declares an empty input map, which can be omitted
+in the public projection. Its frame mode is selected by the gateway.
+
+The Web gateway's `relay/channel/task/seedance/adaptor.go` compacts nonempty,
+distinct frame URLs before assigning numbered slots. For these three IDs,
+supplement first and paired frames only when both properties remain declared.
+Reject a standalone end frame and identical start/end URLs to preserve roles.
+Use the declared mixed-reference JSON operation only on the two Seedance IDs.
+Coverage includes offline request preparation and simulated catalog fallback.
+No account eligibility or billed generation has been verified.
+
 ## Source follow-up - 2026-11-17 (1.0.6)
 
 The anonymous fixed console `/api/product/docs/model-catalog` snapshot now

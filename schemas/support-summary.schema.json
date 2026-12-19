@@ -212,7 +212,8 @@
         "service_unavailable",
         "internal_error",
         "task_not_found",
-        "task_expired"
+        "task_expired",
+        "artifact_gone"
       ]
     },
     "local_error_code": {

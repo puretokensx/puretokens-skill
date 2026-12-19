@@ -63,9 +63,9 @@ func executePreflight(output io.Writer, svc service, request taskRequest) error 
 		writeReceipt(output, validationFailure("Use status or resume for an existing task. Preflight only validates a proposed new request."))
 		return errors.New("preflight cannot continue")
 	}
-	err := validateTaskRequest(request)
+	err := svc.validateMedia(request)
 	if err == nil {
-		err = prepareProfileRequest(&request, svc)
+		err = svc.prepareMedia(&request)
 	}
 	result := taskReceipt(request, "", "")
 	result.Operation = "preflight"

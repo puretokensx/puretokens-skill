@@ -147,6 +147,7 @@ type receipt struct {
 	LocalErrorCode       string             `json:"local_error_code,omitempty"`
 	OriginalOperation    string             `json:"original_operation,omitempty"`
 	RetryNotBefore       string             `json:"retry_not_before,omitempty"`
+	ExpiresAt            string             `json:"expires_at,omitempty"`
 	RecordPath           string             `json:"record_path,omitempty"`
 	DeliveredIndexes     []int              `json:"delivered_indexes,omitempty"`
 	WaitWindowsCompleted int                `json:"wait_windows_completed,omitempty"`
@@ -195,8 +196,12 @@ type initReceipt struct {
 }
 
 type service struct {
-	profilesRoot string
-	host         string
+	imageHandoff    bool
+	offlineProfiles bool
+	imageProfiles   map[string]modelProfile
+	imageSnapshots  map[string]attachment
+	profilesRoot    string
+	host            string
 
 	deliveryMethod          string
 	baseURL                 string
@@ -287,7 +292,39 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	deliveryMethod := flags.String("method", "", "")
 	dryRun := flags.Bool("dry-run", false, "")
 	deleteRequest := flags.Bool("delete-request", false, "")
+	compact := flags.Bool("compact", false, "")
+	metrics := flags.String("metrics", "", "")
+	var options productionOptions
+	if productionCommand(command) {
+		options.register(flags, command)
+	}
 	parseErr := flags.Parse(args[1:])
+	if parseErr == nil && (isOneStepCommand(command) || command == "image-batch" || command == "resume" || command == "delivered" || productionCommand(command)) {
+		support.compact = *compact
+		if *metrics != "" {
+			if !filepath.IsAbs(*metrics) || filepath.Clean(*metrics) == filepath.Clean(*requestFile) || filepath.Clean(*metrics) == filepath.Clean(*recordFile) {
+				parseErr = errors.New("invalid metrics destination")
+			} else {
+				f, err := os.OpenFile(*metrics, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+				if err != nil {
+					parseErr = err
+				} else {
+					support.metrics = f
+					defer f.Close()
+				}
+			}
+		}
+	} else if *compact || *metrics != "" {
+		parseErr = errors.New("unsupported output options")
+	}
+	if productionCommand(command) {
+		if parseErr != nil || len(flags.Args()) != 0 {
+			return localStop(output, "invalid_options")
+		}
+		svc := service{baseURL: apiOrigin, client: &http.Client{Timeout: 90 * time.Second, CheckRedirect: rejectRedirect}, profilesRoot: installedSkillsRoot(), host: *host, support: support, enableDirectUpload: true}
+		support.host = *host
+		return options.run(command, flags, *outputDir, *dryRun, input, output, svc)
+	}
 	if parseErr == nil && *host == "" && command != "delivered" {
 		if fallback := defaultHostLookup(); fallback != "" {
 			*host = fallback
@@ -342,7 +379,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	if isBatch {
 		unsupportedOption := false
 		flags.Visit(func(option *flag.Flag) {
-			if option.Name != "host" && option.Name != "request" && option.Name != "delete-request" && option.Name != "output-dir" && option.Name != "dry-run" {
+			if option.Name != "host" && option.Name != "request" && option.Name != "delete-request" && option.Name != "output-dir" && option.Name != "dry-run" && option.Name != "metrics" && option.Name != "compact" {
 				unsupportedOption = true
 			}
 		})
@@ -413,6 +450,10 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			request.Operation = "continue"
 		}
 	}
+	if isOneStep && *dryRun {
+		svc.offlineProfiles = true
+		return executeOneStepMedia(command, *recordFile, *outputDir, request, true, output, svc)
+	}
 	if isTask && isTaskAudio(request.Kind) && (*recordFile == "" || command == "submit" || isOneStep) {
 		if err := validateTaskRequest(request); err != nil {
 			writeReceipt(output, validationFailure("The asynchronous audio request is invalid; no API request was sent."))
@@ -425,9 +466,9 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			}
 		}
 	}
-	// A lost music submission response cannot be recovered by finding another
+	// A lost submission response cannot be recovered by finding another
 	// credential. Preserve its recorded outcome and stop before any host read.
-	if isTask && isTaskAudio(request.Kind) && *recordFile != "" && command != "submit" && request.TaskID == "" {
+	if isTask && hasLoadedRecord && request.TaskID == "" {
 		svc.localRecoveryOnly = true
 		return executeRecordedTask(command, *recordFile, request, *index, *outputDir, output, svc)
 	}
@@ -789,6 +830,11 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 		err         error
 		directOK    bool
 	)
+	finishPrepare := func() {}
+	if len(request.Attachments) > 0 {
+		finishPrepare = svc.measure("attachments")
+		defer finishPrepare()
+	}
 	path, contentType, body, directOK, err = tryDirectUploadRequestBody(context.Background(), svc, request)
 	if err != nil {
 		writeReceipt(output, validationFailure("The current attachment could not be prepared; no API request was sent."))
@@ -808,7 +854,10 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 	if closer, ok := body.(io.Closer); ok {
 		defer closer.Close()
 	}
+	finishPrepare()
+	endSubmit := svc.measure("submission")
 	response, status, retryAfter, apiCode, apiMessage, err := svc.request(context.Background(), http.MethodPost, path, body, contentType)
+	endSubmit()
 	if err != nil || status < 200 || status >= 300 {
 		result := mergeFailure(taskReceipt(request, "", ""), withTransportFailure(apiFailure("submission", status, retryAfter, apiCode, apiMessage, "Review the returned error before changing this request."), err))
 		result.SubmissionOutcome = "rejected"
@@ -867,6 +916,9 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 	}
 	// Return the accepted task immediately: no polling or downloads hide its ID.
 	if terminalSuccess(state) {
+		if exp := parseTaskExpiresAt(response); exp != "" {
+			result.ExpiresAt = exp
+		}
 		result.NextAction = "Download the completed task with content, one index at a time."
 	} else {
 		if request.Kind == "image" && result.RetryNotBefore == "" {
@@ -923,6 +975,9 @@ func decodeTaskRequest(input io.Reader) (taskRequest, error) {
 }
 
 func validateTaskRequest(request taskRequest) error {
+	return validateWithSnapshots(request, nil)
+}
+func validateWithSnapshots(request taskRequest, snapshots map[string]attachment) error {
 	if request.Kind != "image" && request.Kind != "video" && !isTaskAudio(request.Kind) {
 		return errors.New("invalid kind")
 	}
@@ -1011,7 +1066,35 @@ func validateTaskRequest(request taskRequest) error {
 				nextAction: fmt.Sprintf("Reduce attachment count or compress files so total size stays under %d MiB, or provide public HTTPS URLs instead.", limitMiB),
 			}
 		}
+		if attachment.snapshot != nil && !sameAttachment(attachment.snapshot, info) {
+			return errors.New("attachment changed after validation")
+		}
 		request.Attachments[i].snapshot = info
+	}
+	if len(request.Attachments) > 0 && snapshots != nil {
+		// Reuse a batch-local snapshot only during offline validation. Every actual
+		// transport opens and verifies its own descriptors against this digest.
+		for i, a := range request.Attachments {
+			previous, ok := snapshots[a.Path]
+			if !ok {
+				files, e := openAttachments(taskRequest{Kind: request.Kind, Attachments: []attachment{a}})
+				if e != nil {
+					return e
+				}
+				previous = a
+				previous.snapshot = files[0].info
+				previous.hasSnapshotDigest = true
+				previous.snapshotDigest = files[0].digest
+				closeAttachments(files)
+				snapshots[a.Path] = previous
+			}
+			if !sameAttachment(a.snapshot, previous.snapshot) || a.hasSnapshotDigest && a.snapshotDigest != previous.snapshotDigest {
+				return errors.New("attachment changed after validation")
+			}
+			request.Attachments[i].snapshotDigest = previous.snapshotDigest
+			request.Attachments[i].hasSnapshotDigest = true
+		}
+		return nil
 	}
 	if len(request.Attachments) > 0 {
 		files, err := openAttachments(request)
@@ -1132,16 +1215,8 @@ func taskRequestBody(request taskRequest) (string, string, io.Reader, error) {
 		for i, attachment := range request.Attachments {
 			partName := filepath.Base(attachment.Path)
 			partMIME := files[i].mimeType
-			var optimized []byte
 			var optimizedVideoPath string
-			if (partMIME == "image/png" || partMIME == "image/jpeg") && files[i].info.Size() > imageOptimizeMinBytes && !strings.EqualFold(attachment.Field, "mask") {
-				var raw bytes.Buffer
-				if err := files[i].copyTo(&raw); err != nil {
-					_ = writerPipe.CloseWithError(err)
-					return
-				}
-				optimized, partMIME, partName = maybeOptimizeReferenceImage(raw.Bytes(), partMIME, attachment.Field, partName)
-			} else if preparedVideos[i].path != "" {
+			if preparedVideos[i].path != "" {
 				optimizedVideoPath = preparedVideos[i].path
 				partMIME = preparedVideos[i].mime
 				partName = preparedVideos[i].name
@@ -1151,9 +1226,7 @@ func taskRequestBody(request taskRequest) (string, string, io.Reader, error) {
 			header.Set("Content-Type", partMIME)
 			part, err := writer.CreatePart(header)
 			if err == nil {
-				if optimized != nil {
-					_, err = part.Write(optimized)
-				} else if optimizedVideoPath != "" {
+				if optimizedVideoPath != "" {
 					var vf *os.File
 					vf, err = os.Open(optimizedVideoPath)
 					if err == nil {

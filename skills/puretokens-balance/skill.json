@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-balance",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Balance",
   "description": "Read a balance through the fixed Pure Tokens API.",
@@ -162,5 +162,5 @@
     "balanceRequiresExistingAccountSession": false,
     "doesNotUseMcpOrFallbackTransport": true
   },
-  "sourceSha256": "a0e2af6953111c23d82af360a452b1bff366fbda8603b5f349c7a8469adc3ee6"
+  "sourceSha256": "822ba435f0a66e1a87fd37a0b9956345684b3bfde71fba8e03ff4ee4ed1f28de"
 }

@@ -25,6 +25,7 @@ type reviewedMediaPolicy struct {
 	LocalMaskEncoding                string              `json:"localMaskEncoding"`
 	SVGOutput                        bool                `json:"svgOutput"`
 	TailFrameOutput                  bool                `json:"tailFrameOutput"`
+	LastFrameRequiresFirst           bool                `json:"lastFrameRequiresFirst"`
 	KlingNative                      bool                `json:"klingNative"`
 	WanNative                        bool                `json:"wanNative"`
 }
@@ -53,6 +54,11 @@ func validateReviewedMediaOperation(id, operation string, parameters map[string]
 	}
 	if policy.Retired {
 		return errors.New("This exact model is retired for new tasks. Preserve existing tasks for recovery; choose a currently listed model only with explicit approval.")
+	}
+	if policy.LastFrameRequiresFirst {
+		if first, ok := parameters["first_frame_image"].(string); ok && first == parameters["last_frame_image"] {
+			return errors.New("The gateway merges identical frame URLs. Provide distinct frame URLs to preserve both roles.")
+		}
 	}
 	for _, field := range policy.UnsupportedInputs {
 		if _, exists := parameters[field]; exists {
@@ -83,6 +89,18 @@ func reviewedMediaSchema(id string, schema map[string]any) map[string]any {
 		constraints = make(map[string]any)
 	}
 	properties := maps.Clone(jsonObject(schema["properties"]))
+	if policy.LastFrameRequiresFirst {
+		// The gateway compacts empty frame slots. A lone end frame would become the start.
+		rules := maps.Clone(jsonObject(constraints["frame_exclusivity"]))
+		if rules == nil {
+			rules = make(map[string]any)
+		}
+		values := array(rules["last_frame_image"])
+		if !hasValue(values, "requires_first_frame_image") {
+			rules["last_frame_image"] = append(append([]any{}, values...), "requires_first_frame_image")
+		}
+		constraints["frame_exclusivity"] = rules
+	}
 	if field := jsonObject(properties["return_last_frame"]); field != nil && !policy.TailFrameOutput {
 		field = maps.Clone(field)
 		field["enum"] = []any{false}

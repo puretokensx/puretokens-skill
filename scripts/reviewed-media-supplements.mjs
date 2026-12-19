@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 
 const policy = JSON.parse(readFileSync(new URL("../runtime/executor/reviewed-media-policy.json", import.meta.url), "utf8"));
 if (policy.schemaVersion !== 1 || !policy.models) throw new Error("Invalid reviewed media policy.");
-const seedanceModels = new Set(["seedance-2.0", "seedance-2.0-fast", "seedance-2.0-mini", "seedance-2.5", "seedance-2.5-flash"]);
+const frameModels = new Set(["seedance-2.0", "seedance-2.0-fast", "seedance-2.0-mini", "seedance-2.5", "seedance-2.5-flash",
+  "seedance-2.6", "seedance-2.6-flash", "kling-4.5-preview"]);
 
 export function supplementReviewedParameters(model) {
   const schema = structuredClone(model.parameterSchema);
@@ -18,6 +19,14 @@ export function supplementReviewedParameters(model) {
   }
   if (schema && boundary) {
     schema.constraints ??= {};
+    // The public projection can omit the empty input map on text-only JSON.
+    if (model.id === "kling-4.5-preview" && schema.operations?.video_generation) {
+      schema.operations.video_generation.inputs ??= {};
+    }
+    if (boundary.lastFrameRequiresFirst) {
+      const rules = schema.constraints.frame_exclusivity ??= {};
+      rules.last_frame_image = [...new Set([...(rules.last_frame_image || []), "requires_first_frame_image"])];
+    }
     if (boundary.unsupportedInputs?.length) {
       schema.constraints.unsupported_inputs ??= {};
       for (const field of boundary.unsupportedInputs) {
@@ -76,7 +85,7 @@ export function supplementReviewedParameters(model) {
       };
     }
   }
-  if (!seedanceModels.has(model.id) || !schema ||
+  if (!frameModels.has(model.id) || !schema ||
       schema.properties?.first_frame_image?.type !== "string" ||
       schema.properties?.last_frame_image?.type !== "string") return schema;
   schema.operations ??= {};
@@ -86,6 +95,7 @@ export function supplementReviewedParameters(model) {
     first_last_frame_video: ["first_frame_image", "last_frame_image"]
   };
   for (const [name, fields] of Object.entries(sets)) {
+    if (schema.constraints?.unsupported_operations?.[name]) continue;
     // A live definition wins; only fill the documented missing operation.
     schema.operations[name] ??= {
       request: { method: "POST", path: "/v1/videos", contentType: "multipart/form-data" },

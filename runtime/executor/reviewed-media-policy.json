@@ -1,11 +1,18 @@
 {
   "schemaVersion": 1,
-  "reviewedAt": "2026-12-12",
+  "reviewedAt": "2026-12-19",
   "sources": [
     "https://docs.x.ai/developers/model-capabilities/video/editing",
     "PureTokenPlus_web/docs/architecture/video-provider-adapters.md"
   ],
   "models": {
+    "seedance-2.6": { "lastFrameRequiresFirst": true, "unsupportedOperations": ["last_frame_video"] },
+    "seedance-2.6-flash": { "lastFrameRequiresFirst": true, "unsupportedOperations": ["last_frame_video"] },
+    "kling-4.5-preview": {
+      "lastFrameRequiresFirst": true,
+      "unsupportedOperations": ["last_frame_video", "native_video", "reference_image_video", "reference_video", "reference_audio", "video_edit"],
+      "unsupportedInputs": ["contents", "settings", "options", "reference_images", "reference_videos", "reference_audios"]
+    },
     "kling-v3": { "retired": true },
     "kling-v3-turbo": { "retired": true },
     "gemini-3.0-pro-image": { "localFileEncoding": "data_url", "unsupportedTransports": ["data_url"] },

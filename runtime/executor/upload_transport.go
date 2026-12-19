@@ -1,14 +1,9 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"crypto/tls"
 	"errors"
-	"image"
-	"image/color"
-	"image/jpeg"
-	"image/png"
 	"net"
 	"net/http"
 	"os"
@@ -26,9 +21,6 @@ const (
 	uploadTLSHandshakeTimeout = 15 * time.Second
 	uploadRespHeaderTimeout   = 120 * time.Second
 	uploadBufferBytes         = 64 << 10
-	imageOptimizeMinBytes     = 1 << 20 // 1 MiB
-	imageOptimizeMaxEdge      = 2048
-	imageOptimizeJPEGQuality  = 88
 	videoOptimizeMinBytes     = 8 << 20  // 8 MiB
 	videoMaxUncompressedBytes = 50 << 20 // 50 MiB fail-fast safety ceiling
 	videoOptimizeTimeout      = 60 * time.Second
@@ -91,126 +83,6 @@ func newLargeUploadClient(base *http.Client) *http.Client {
 		Timeout:       largeUploadTotalTimeout,
 		CheckRedirect: rejectRedirect,
 	}
-}
-
-func isOpaqueImage(img image.Image) bool {
-	if o, ok := img.(interface{ Opaque() bool }); ok {
-		return o.Opaque()
-	}
-	bounds := img.Bounds()
-	for y := bounds.Min.Y; y < bounds.Max.Y; y++ {
-		for x := bounds.Min.X; x < bounds.Max.X; x++ {
-			_, _, _, a := img.At(x, y).RGBA()
-			if a != 0xffff {
-				return false
-			}
-		}
-	}
-	return true
-}
-
-// scaleDownBilinear resizes img proportionally so its longest edge equals maxEdge.
-func scaleDownBilinear(src image.Image, maxEdge int) image.Image {
-	b := src.Bounds()
-	srcW, srcH := b.Dx(), b.Dy()
-	if srcW <= maxEdge && srcH <= maxEdge {
-		return src
-	}
-	var dstW, dstH int
-	if srcW >= srcH {
-		dstW = maxEdge
-		dstH = max(1, (srcH*maxEdge+srcW/2)/srcW)
-	} else {
-		dstH = maxEdge
-		dstW = max(1, (srcW*maxEdge+srcH/2)/srcH)
-	}
-	dst := image.NewRGBA(image.Rect(0, 0, dstW, dstH))
-	xRatio := float64(srcW-1) / float64(max(1, dstW-1))
-	yRatio := float64(srcH-1) / float64(max(1, dstH-1))
-	for dy := 0; dy < dstH; dy++ {
-		sy := float64(dy) * yRatio
-		y0 := int(sy)
-		y1 := min(y0+1, srcH-1)
-		wy := sy - float64(y0)
-		for dx := 0; dx < dstW; dx++ {
-			sx := float64(dx) * xRatio
-			x0 := int(sx)
-			x1 := min(x0+1, srcW-1)
-			wx := sx - float64(x0)
-
-			r00, g00, b00, _ := src.At(b.Min.X+x0, b.Min.Y+y0).RGBA()
-			r10, g10, b10, _ := src.At(b.Min.X+x1, b.Min.Y+y0).RGBA()
-			r01, g01, b01, _ := src.At(b.Min.X+x0, b.Min.Y+y1).RGBA()
-			r11, g11, b11, _ := src.At(b.Min.X+x1, b.Min.Y+y1).RGBA()
-
-			lerp := func(c00, c10, c01, c11 uint32) uint8 {
-				top := float64(c00)*(1-wx) + float64(c10)*wx
-				bot := float64(c01)*(1-wx) + float64(c11)*wx
-				val := (top*(1-wy) + bot*wy) / 257.0
-				if val < 0 {
-					return 0
-				}
-				if val > 255 {
-					return 255
-				}
-				return uint8(val + 0.5)
-			}
-			dst.SetRGBA(dx, dy, color.RGBA{
-				R: lerp(r00, r10, r01, r11),
-				G: lerp(g00, g10, g01, g11),
-				B: lerp(b00, b10, b01, b11),
-				A: 255,
-			})
-		}
-	}
-	return dst
-}
-
-// maybeOptimizeReferenceImage compresses large (> 1 MiB) opaque non-mask PNG
-// and oversized (> 2048px) JPEG reference images into high-quality JPEG (q=88)
-// purely in memory before upload, cutting multi-megabyte uploads and R2 storage
-// by ~5-10x without modifying the user's file on disk. Masks, transparent PNGs,
-// and images <= 1 MiB are always transmitted byte-for-byte unchanged.
-func maybeOptimizeReferenceImage(raw []byte, mimeType, field, filename string) ([]byte, string, string) {
-	if len(raw) <= imageOptimizeMinBytes || strings.EqualFold(strings.TrimSpace(field), "mask") {
-		return raw, mimeType, filename
-	}
-	var img image.Image
-	var err error
-	switch mimeType {
-	case "image/png":
-		img, err = png.Decode(bytes.NewReader(raw))
-		if err != nil || !isOpaqueImage(img) {
-			return raw, mimeType, filename
-		}
-	case "image/jpeg":
-		img, err = jpeg.Decode(bytes.NewReader(raw))
-		if err != nil {
-			return raw, mimeType, filename
-		}
-		b := img.Bounds()
-		if b.Dx() <= imageOptimizeMaxEdge && b.Dy() <= imageOptimizeMaxEdge {
-			// Already <= 2048px JPEG; only re-encode if still very large (> 2 MiB).
-			if len(raw) <= 2<<20 {
-				return raw, mimeType, filename
-			}
-		}
-	default:
-		return raw, mimeType, filename
-	}
-	resized := scaleDownBilinear(img, imageOptimizeMaxEdge)
-	var encoded bytes.Buffer
-	if err := jpeg.Encode(&encoded, resized, &jpeg.Options{Quality: imageOptimizeJPEGQuality}); err != nil {
-		return raw, mimeType, filename
-	}
-	if encoded.Len() == 0 || encoded.Len() >= len(raw) {
-		return raw, mimeType, filename
-	}
-	outName := filename
-	if ext := filepath.Ext(filename); strings.EqualFold(ext, ".png") || strings.EqualFold(ext, ".jpeg") {
-		outName = strings.TrimSuffix(filename, ext) + ".jpg"
-	}
-	return encoded.Bytes(), "image/jpeg", outName
 }
 
 func isVideoAttachmentExt(path string) bool {

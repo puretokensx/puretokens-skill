@@ -78,6 +78,10 @@ export async function loadOperationGuidance(root) {
 }
 
 export function renderOperationGuidance(rows) {
+  if (rows.length === 1 && ["image", "video"].includes(rows[0].id)) {
+    const { command, kind } = rows[0];
+    return `\`${command}\`（\`kind=${kind}\`）一次提交、记录、等待 90 秒并取回。已下载仍须实际交接。优先附件 \`attached\` 或内联 \`rendered_inline\`，仅展示已校验绝对路径用 \`path_presented\`。未知提交不证明未扣费，禁止自动重发。`;
+  }
   const lines = [
     "| 用户需求 | 命令与请求 | 返回方式 | 恢复与交付 |",
     "| --- | --- | --- | --- |"

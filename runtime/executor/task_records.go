@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"time"
 )
 
 const taskRecordFormat = "puretokens-task-v1"
@@ -32,6 +33,7 @@ type taskRecord struct {
 	SubmissionOutcome      string                `json:"submission_outcome,omitempty"`
 	ReconciliationRequired bool                  `json:"reconciliation_required,omitempty"`
 	RetryNotBefore         string                `json:"retry_not_before,omitempty"`
+	ExpiresAt              string                `json:"expires_at,omitempty"`
 	WaitWindowsCompleted   int                   `json:"wait_windows_completed,omitempty"`
 	WaitUntilComplete      bool                  `json:"wait_until_complete,omitempty"`
 	OutputDir              string                `json:"output_dir,omitempty"`
@@ -95,6 +97,11 @@ func (writer *recordReceiptWriter) writeReceipt(result receipt) {
 	}
 	record.ReconciliationRequired = result.ReconciliationRequired
 	record.RetryNotBefore = result.RetryNotBefore
+	if result.ExpiresAt != "" {
+		record.ExpiresAt = result.ExpiresAt
+	} else if record.ExpiresAt != "" {
+		result.ExpiresAt = record.ExpiresAt
+	}
 	record.WaitWindowsCompleted = result.WaitWindowsCompleted
 	if result.WaitUntilComplete {
 		record.WaitUntilComplete = true
@@ -254,6 +261,11 @@ func loadTaskRecord(path string) (taskRecord, error) {
 	}
 	if record.ConnectionID != "" && !desktopProfileID.MatchString(record.ConnectionID) {
 		return record, errors.New("record has invalid connection identity")
+	}
+	if record.ExpiresAt != "" {
+		if _, err := time.Parse(time.RFC3339, record.ExpiresAt); err != nil {
+			return record, errors.New("record has invalid expires_at")
+		}
 	}
 	if record.AuthProfile != "" && !unifiedProfileNamePattern.MatchString(record.AuthProfile) {
 		return record, errors.New("record has invalid auth profile")
@@ -417,11 +429,11 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 			writeReceipt(output, validationFailure("Use resume with the existing record instead of submit."))
 			return errors.New("record submission cannot continue")
 		}
-		if err := validateTaskRequest(request); err != nil {
+		if err := svc.validateMedia(request); err != nil {
 			writeReceipt(output, validationFailure("Correct the media request before creating its task record."))
 			return err
 		}
-		if err := prepareProfileRequest(&request, svc); err != nil {
+		if err := svc.prepareMedia(&request); err != nil {
 			writeReceipt(output, mediaRequestFailure(request, err))
 			return err
 		}
@@ -500,6 +512,10 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 		}
 	}
 	if command == "delivered" {
+		if svc.imageHandoff && (record.Kind != "image" || !terminalSuccess(record.Status) || record.ReconciliationRequired || !validOutputIndex(request, index) || !taskArtifactFormatMatches(request, index, record.DownloadProofs[index].MediaType)) {
+			writeReceipt(output, validationFailure("Only verified, completed image indexes can be acknowledged."))
+			return errors.New("invalid image handoff")
+		}
 		if _, ok := record.Downloaded[index]; !ok || index < 0 {
 			writeReceipt(output, mergeFailure(taskReceipt(request, request.TaskID, record.Status), validationFailure("Only a downloaded index can be marked delivered, after the host confirms attachment handoff.")))
 			return errors.New("index not downloaded")
@@ -514,6 +530,10 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 			if done == index {
 				found = true
 			}
+		}
+		if svc.imageHandoff && found && record.PendingRedeliveryIndex == nil && record.DeliveryMethods[index] != svc.deliveryMethod {
+			writeReceipt(output, validationFailure("The prior delivery method cannot be changed by a batch acknowledgement."))
+			return errors.New("delivery already recorded")
 		}
 		if !found {
 			writer.record.Delivered = append(writer.record.Delivered, index)

@@ -114,6 +114,8 @@
     "support": {
       "$ref": "support-summary.schema.json"
     },
+    "metrics_write_failed": {"const": true},
+    "content_transfer": {"$ref": "executor-receipt.schema.json#/properties/content_transfer"},
     "timings_ms": {
       "$ref": "timings.schema.json"
     },
@@ -206,6 +208,10 @@
             "type": "boolean"
           },
           "retry_not_before": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expires_at": {
             "type": "string",
             "format": "date-time"
           },

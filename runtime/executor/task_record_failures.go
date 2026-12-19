@@ -31,7 +31,7 @@ func taskFailureCategory(code string) string {
 		return "rate_limit"
 	case "upstream_unavailable", "service_unavailable", "internal_error":
 		return "service_unavailable"
-	case "task_not_found", "task_expired":
+	case "task_not_found", "task_expired", "artifact_gone":
 		return "task_unavailable"
 	default:
 		return "unknown"

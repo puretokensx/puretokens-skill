@@ -203,10 +203,14 @@ Claude Desktop 请选择本地 Code 会话并使用宿主 ID `claude-desktop`；
 
 普通请求由选中的安装 profile 约束。认证目录用于明确的当前能力查询，不是每次生成的必需前置条件；访问权限以媒体 API 的实际响应为准。权限拒绝时再引导检查连接授权，不自动重提。
 
+### 连续出图
+
+单张或 2～4 项独立图片可用 `image --compact`、`image-batch --compact`。批内共用提示词、参数和参考图，原件实际交接后一次 `delivered-batch` 记账。允许保留创作原稿时，可按[连续图片制作](skills/puretokens-image/references/production.md)使用 `image-plan` 分批、`image-state` 接手、`image-preview` 初筛、`image-note` 记录创作决定。不会后台发单，旧命令和 v1 记录仍可用。
+
 <!-- media-model-catalog:start -->
 ## 媒体模型清单
 
-已与基础模型目录同步：2026-12-12T01:16:01.261Z。
+已与基础模型目录同步：2026-12-19T10:50:44.002Z。
 
 这份清单用于安装后的模型选择，不是每次请求的认证检查。普通生成只读选中 profile；仅明确查询、profile 缺口或拒绝诊断时读取实时目录。经审查的本地兼容补充定义单独注明来源。
 
@@ -230,9 +234,9 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | `gpt-image-2.6-flare` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2.6-flare 生成一张图片。` |
 | `gpt-image-2.6-sunburst` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2.6-sunburst 生成一张图片。` |
 | `gpt-image-2(Sub)` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2(Sub) 生成一张图片。` |
-| `grok-imagine-image` | xAI | `grok image` | 图片生成 | `用 grok-imagine-image 生成一张图片。` |
-| `grok-imagine-image-2.0` | xAI | 仅精确 ID | 图片生成 | `用 grok-imagine-image-2.0 生成一张图片。` |
-| `grok-imagine-image-quality` | xAI | 仅精确 ID | 图片生成 | `用 grok-imagine-image-quality 生成一张图片。` |
+| `grok-imagine-image` | SpaceXSI | `grok image` | 图片生成 | `用 grok-imagine-image 生成一张图片。` |
+| `grok-imagine-image-2.0` | SpaceXSI | 仅精确 ID | 图片生成 | `用 grok-imagine-image-2.0 生成一张图片。` |
+| `grok-imagine-image-quality` | SpaceXSI | 仅精确 ID | 图片生成 | `用 grok-imagine-image-quality 生成一张图片。` |
 | `qwen-image-3.0` | Alibaba | 仅精确 ID | 图片生成 | `用 qwen-image-3.0 生成一张图片。` |
 | `qwen-image-3.0-pro` | Alibaba | 仅精确 ID | 图片生成 | `用 qwen-image-3.0-pro 生成一张图片。` |
 | `seedream-4-0-250828` | ByteDance | 仅精确 ID | 图片生成 | `用 seedream-4-0-250828 生成一张图片。` |
@@ -245,10 +249,11 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 
 | 模型 ID | 提供方 | 也可以这样说 | 适合 | 示例 |
 | --- | --- | --- | --- | --- |
-| `grok-imagine-video` | xAI | `grok video` | 视频生成 | `用 grok-imagine-video 生成一条视频。` |
-| `grok-imagine-video-1.5-preview` | xAI | 仅精确 ID | 视频生成 | `用 grok-imagine-video-1.5-preview 生成一条短视频。` |
+| `grok-imagine-video` | SpaceXSI | `grok video` | 视频生成 | `用 grok-imagine-video 生成一条视频。` |
+| `grok-imagine-video-1.5-preview` | SpaceXSI | 仅精确 ID | 视频生成 | `用 grok-imagine-video-1.5-preview 生成一条短视频。` |
 | `happywan` | Alibaba | 仅精确 ID | 视频生成 | `用 happywan 生成一条短视频。` |
 | `happywan-prime` | Alibaba | 仅精确 ID | 视频生成 | `用 happywan-prime 生成一条短视频。` |
+| `kling-4.5-preview` | Kling | 仅精确 ID | 视频生成 | `用 kling-4.5-preview 生成一条短视频。` |
 | `kling-video-motion-control-v2.6` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-motion-control-v2.6 生成一条短视频。` |
 | `kling-video-motion-control-v3.0` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-motion-control-v3.0 生成一条短视频。` |
 | `kling-video-v3` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-v3 生成一条短视频。` |
@@ -263,6 +268,8 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | `seedance-2.0-mini` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.0-mini 生成一条视频。` |
 | `seedance-2.5` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.5 生成一条视频。` |
 | `seedance-2.5-flash` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.5-flash 生成一条短视频。` |
+| `seedance-2.6` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.6 生成一条短视频。` |
+| `seedance-2.6-flash` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.6-flash 生成一条短视频。` |
 | `Super Vega 1.0-lite` | Tencent Cloud | 仅精确 ID | 视频生成 | `用 Super Vega 1.0-lite 生成一条短视频。` |
 | `Super Vega 1.0-pro` | Tencent Cloud | 仅精确 ID | 视频生成 | `用 Super Vega 1.0-pro 生成一条短视频。` |
 | `Super Vega 1.0-pro-fast` | Tencent Cloud | 仅精确 ID | 视频生成 | `用 Super Vega 1.0-pro-fast 生成一条短视频。` |

@@ -21,6 +21,7 @@
       },
       "additionalProperties": false
     },
+    "metrics_write_failed": {"const": true},
     "timings_ms": {
       "$ref": "timings.schema.json"
     },
@@ -149,6 +150,11 @@
       "type": "string",
       "format": "date-time",
       "description": "Earliest next same-task read, from the initial image delay or API Retry-After. Preserve across tool handoff and continuation."
+    },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional RFC3339 archive expiration timestamp (24-hour retention for archived public images); omitted when absent."
     },
     "record_path": {
       "type": "string",

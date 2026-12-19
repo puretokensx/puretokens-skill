@@ -1,0 +1,92 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puretokensx.com/schemas/image-compact-batch.schema.json",
+  "type": "object",
+  "required": [
+    "ok",
+    "batch_status",
+    "next_step",
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "ok": {
+      "const": true
+    },
+    "batch_status": {
+      "const": "completed"
+    },
+    "next_step": {
+      "const": "deliver"
+    },
+    "metrics_write_failed": {
+      "const": true
+    },
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "$ref": "image-batch-receipt.schema.json#/properties/items/items",
+        "required": [
+          "model",
+          "record_path",
+          "task_id",
+          "downloaded_paths",
+          "downloaded_indexes",
+          "delivery_status"
+        ],
+        "properties": {
+          "status": {
+            "const": "downloaded"
+          },
+          "delivery_status": {
+            "const": "downloaded_awaiting_host_delivery"
+          },
+          "downloaded_paths": {
+            "minItems": 1
+          }
+        },
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "failure_phase"
+              ]
+            },
+            {
+              "required": [
+                "error_message"
+              ]
+            },
+            {
+              "required": [
+                "api_error_code"
+              ]
+            },
+            {
+              "required": [
+                "local_error_code"
+              ]
+            },
+            {
+              "required": [
+                "reconciliation_required"
+              ]
+            },
+            {
+              "required": [
+                "submission_outcome"
+              ]
+            },
+            {
+              "required": [
+                "retry_not_before"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  }
+}

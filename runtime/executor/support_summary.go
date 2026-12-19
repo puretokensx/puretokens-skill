@@ -15,6 +15,9 @@ var canonicalRequestID = regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4
 // One invocation's evidence, never a credential store or a task record. The
 // latest HTTP attempt replaces the previous one, even if it got no response.
 type supportReceiptWriter struct {
+	compact            bool
+	metrics            io.Writer
+	counters           productionCounters
 	output             io.Writer
 	host               string
 	command            string
@@ -56,6 +59,7 @@ func (writer *supportReceiptWriter) beginRequest(method, path string) {
 		writer.requestPhase = "content"
 	default:
 		writer.requestPhase = "status"
+		writer.counters.Polls++
 	}
 }
 
@@ -81,6 +85,10 @@ func (writer *supportReceiptWriter) observeResponse(response *http.Response) {
 }
 
 func (writer *supportReceiptWriter) writeJSON(value any) {
+	if productionCommand(writer.command) && writer.command != "image-plan" {
+		writer.emit(value, value)
+		return
+	}
 	encoded, err := json.Marshal(value)
 	if err != nil {
 		writeJSON(writer.output, value)
@@ -94,8 +102,14 @@ func (writer *supportReceiptWriter) writeJSON(value any) {
 	// Project explicit fields rather than removing known secrets from a copy.
 	// Existing local paths, free text, parameters and result objects never
 	// enter the shareable block.
-	summary := writer.summary(document)
 	writer.operationsEvent = operationsEvent(writer.command, writer.attempted, document)
+	if writer.compact {
+		if short := compactSuccess(value); short != nil {
+			writer.emit(short, value)
+			return
+		}
+	}
+	summary := writer.summary(document)
 	document["support"], _ = json.Marshal(summary)
 	if timings := writer.timings.snapshot(); timings != nil {
 		document["timings_ms"], _ = json.Marshal(timings)
@@ -103,7 +117,7 @@ func (writer *supportReceiptWriter) writeJSON(value any) {
 	if writer.contentTransfer != nil {
 		document["content_transfer"], _ = json.Marshal(writer.contentTransfer)
 	}
-	writeJSON(writer.output, document)
+	writer.emit(document, value)
 }
 
 func (writer *supportReceiptWriter) summary(document map[string]json.RawMessage) map[string]any {

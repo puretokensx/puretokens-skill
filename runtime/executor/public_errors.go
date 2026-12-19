@@ -33,6 +33,7 @@ var publicErrorMessages = map[string]string{
 	"internal_error":           "The API could not complete the request.",
 	"task_not_found":           "The API could not find this task.",
 	"task_expired":             "The API reported that this task has expired.",
+	"artifact_gone":            "The generated image or artifact has expired past its 24-hour retention window and is no longer available.",
 }
 
 func publicErrorCategory(code, message string) (string, string) {

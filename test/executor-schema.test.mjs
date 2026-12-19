@@ -18,7 +18,8 @@ const schemaNames = [
   "model-groups-request.schema.json", "model-groups-receipt.schema.json", "timings.schema.json",
   "embedding-request.schema.json", "rerank-request.schema.json", "retrieval-receipt.schema.json",
   "embedding-output.schema.json", "rerank-output.schema.json",
-  "image-batch-request.schema.json", "image-batch-receipt.schema.json"
+  "image-batch-request.schema.json", "image-batch-receipt.schema.json",
+  "image-compact-batch.schema.json", "image-plan.schema.json", "delivered-batch.schema.json"
 ];
 const documents = await Promise.all(schemaNames.map(async (name) =>
   JSON.parse(await readFile(path.join(repositoryRoot, "schemas", name), "utf8"))));
@@ -68,6 +69,11 @@ test("image download link cannot masquerade as attachment delivery or leak into 
   }
   rejects("support-summary.schema.json", {...receipt.support, download_link:receipt.download_link});
   rejects("executor-receipt.schema.json", {...receipt, download_link:{...receipt.download_link, url:"https://private.invalid/media"}});
+  assert.deepEqual(validators.get("executor-receipt.schema.json")({ ...receipt, expires_at: "2026-12-15T00:00:00Z" }), []);
+  rejects("executor-receipt.schema.json", { ...receipt, expires_at: "not-a-timestamp" });
+  assert.deepEqual(validators.get("task-record.schema.json")({ format: "puretokens-task-v1", kind: "image", task_id: "img-1", status: "completed", expires_at: "2026-12-15T00:00:00Z" }), []);
+  rejects("task-record.schema.json", { format: "puretokens-task-v1", kind: "image", task_id: "img-1", status: "completed", expires_at: "invalid" });
+  assert.deepEqual(validators.get("support-summary.schema.json")({ ...receipt.support, api_error_code: "artifact_gone", http_status: 410 }), []);
 });
 
 test("content transfer evidence stays numeric and invocation-local", () => {
@@ -645,4 +651,19 @@ test("image-batch schemas bound item count, image kind, and reject leaked prompt
   assert.equal(receipt.downloaded_count, 1);
   assert.equal(receipt.failed_count, 1);
   rejects("image-batch-receipt.schema.json", { ...receipt, items: [{ ...receipt.items[0], prompt: "leak" }] });
+});
+
+test("image production contracts distinguish shared inputs, verified results and acknowledgements", () => {
+  const plan = { shared: { model: "gpt-image-2.6", operation: "generate", parts: { style: "fixed" } },
+    items: [{ label: "A", parts: { pose: "left" } }, { label: "B", parts: { pose: "right" } }] };
+  assert.deepEqual(validators.get("image-batch-request.schema.json")(plan), []);
+  rejects("image-batch-request.schema.json", { ...plan, shared: { ...plan.shared, record_path: "/collision.json" } });
+  plan.items[1].depends_on = ["A"];
+  assert.deepEqual(validators.get("image-plan.schema.json")(plan), []);
+  rejects("image-batch-request.schema.json", plan);
+  rejects("delivered-batch.schema.json", { items: [{ record_path: "/a.json" }] });
+  const short = example("production-compact");
+  assert.deepEqual(validators.get("image-compact-batch.schema.json")(short), []);
+  rejects("image-compact-batch.schema.json", { ...short, items: [{ ...short.items[0], reconciliation_required: true }] });
+  rejects("image-compact-batch.schema.json", { ...short, items: [{ ...short.items[0], prompt: "private" }] });
 });

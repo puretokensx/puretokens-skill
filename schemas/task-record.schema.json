@@ -160,6 +160,11 @@
       "format": "date-time",
       "description": "Existing optional next-read lower bound; retains initial image or API waiting time without restarting it on resume."
     },
+    "expires_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Optional RFC3339 archive expiration timestamp returned by completed task status; omitted when absent."
+    },
     "output_dir": {
       "type": "string",
       "minLength": 1
@@ -311,7 +316,8 @@
             "service_unavailable",
             "internal_error",
             "task_not_found",
-            "task_expired"
+            "task_expired",
+            "artifact_gone"
           ]
         }
       },

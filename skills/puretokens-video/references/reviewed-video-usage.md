@@ -1,12 +1,22 @@
-# 新增视频型号：源码审核范围
+# 视频型号与素材角色
 
-本说明与带 `sourceReview` 的 profile 来自网关源码，尚非线上目录开放或付费实机验收。
+## 2026-12-19 公开目录
+
+`seedance-2.6`、`seedance-2.6-flash`、`kling-4.5-preview` 都用 `/v1/videos`，默认 5 秒、9:16、`generate_audio=true`。用户要求静音时保留布尔值 `false`。画幅仅 21:9、16:9、4:3、1:1、3:4、9:16。目录收录不保证当前连接有权限。
+
+- `seedance-2.6` 和 `seedance-2.6-flash` 支持 4–30 整数秒，默认 720p，可选 1080p，只有标准版另支持 `4k`。混合公网 HTTPS 参考用 `media_operation=video_generation`，在 parameters 中分别传 `reference_images`、`reference_videos`、`reference_audios`，最多 30 图、10 视频、10 音频。单类本地参考按 profile 选择 multipart 操作。
+- `kling-4.5-preview` 支持 4–45 整数秒，默认 480p，另可选 1080p。只用文生、首帧或首尾帧。文生的 `video_generation` 无附件，不填 `functionMode`，不用 `native_video` 或通用参考。
+- 三款都用 `first_frame_video` 或 `first_last_frame_video` 提交本地首帧或首尾帧。字段为 `first_frame_image`、`last_frame_image`，公网 HTTPS 帧用同名 JSON 参数。首尾帧不能与普通参考混用。网关会将单独的尾帧排到第一张，并合并相同网址。用户只给尾帧或首尾网址相同时，先请用户补充或确认素材，不改换角色。
+
+## 其他经源码审核的型号
+
+带 `sourceReview` 的 profile 依据网关源码审核。是否收录以公开目录为准，尚未做付费实机验收。
 普通请求仍只读选中 profile。沿用固定 `/v1/videos`、`/v1/videos/edits` 和原任务读取，
 不连接供应商。除下述 Flash 声明的 multipart 操作外，此批使用 JSON 公网 HTTPS
 参考，不支持本地附件上传；缺少对应本地传输声明时停止，不重托管来补足传输。
 
-- `seedance-2.5-flash`：当前仅源码审核，未列入本次公开目录快照，不据此宣称
-  已上线。4–30 整数秒、480p／720p；默认 5 秒、720p、9:16。
+- `seedance-2.5-flash` 已列入公开目录，仍沿用已审核的参数限制。
+  4–30 整数秒、480p／720p；默认 5 秒、720p、9:16。
   画幅仅 21:9／16:9／4:3／1:1／3:4／9:16，不支持 auto、1080p／2k／4k
   或 generate_audio。固定 `/v1/videos`：文生视频与混合 HTTPS 参考使用 JSON；
   本地首帧、尾帧、首尾帧及参考操作只用 profile 声明的 multipart 角色。
@@ -14,7 +24,7 @@
   这是专用 API 的目录上限，不是 Switch 页面素材数量或生产可用性承诺。
 
 - 旧 `kling-v3`／`kling-v3-turbo` 不再用于新提交，不与当前
-  `kling-video-*` 精确 ID 混用。当前六个 Kling 型号按各自 profile 选择
+  `kling-video-*` 精确 ID 混用。六个 `kling-video-*` 型号按各自 profile 选择
   已声明的平面参数与参考角色；高级需求使用独立 native_video 和
   [Kling 高级参数](kling-native-usage.md) 的 contents/settings/options，
   不混入平铺参数、不创建资源／主体或克隆音色。旧任务仍用原 ID 恢复。

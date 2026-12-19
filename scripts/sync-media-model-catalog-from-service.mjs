@@ -179,9 +179,9 @@ export function buildPublishedCatalog(previous, models, args) {
     },
     models: normalized,
     localMetadataRevision: {
-      date: "2026-10-18",
+      date: "2026-12-19",
       source: "references/media-parameter-review.md; scripts/reviewed-media-supplements.mjs; runtime/executor/reviewed-media-policy.json",
-      retainedAfterCatalogRefresh: ["Seedance first/last frame operations and exclusive reference constraints when both frame fields remain declared"],
+      retainedAfterCatalogRefresh: ["Reviewed Seedance and Kling 4.5 Preview frame operations and exclusive reference constraints when both frame fields remain declared"],
       conservativeRestrictions: ["Grok 1.5/preview video editing is closed; standard Grok edits inherit source duration, ratio and resolution"],
       note: "Local compatibility additions and conservative restrictions are not claimed as returned by the public catalog or as live availability proof. Reviewed restrictions narrow stale declarations; they never enable an operation or parameter."
     }

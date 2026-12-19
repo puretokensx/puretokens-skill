@@ -13,7 +13,7 @@ import (
 	"testing"
 )
 
-func TestDirectUploadMultiImageEditWithCompressionAndNoAuthOnR2(t *testing.T) {
+func TestDirectUploadMultiImageEditWithOriginalBytesAndNoAuthOnR2(t *testing.T) {
 	dir := t.TempDir()
 	largePNG := makeTestPNG(t, 2500, 1250, false)
 	smallPNG := fixturePNG(t)
@@ -113,9 +113,8 @@ func TestDirectUploadMultiImageEditWithCompressionAndNoAuthOnR2(t *testing.T) {
 	if len(ticketReqs) != 2 {
 		t.Fatalf("expected 2 ticket requests, got %d", len(ticketReqs))
 	}
-	// First image was > 1 MiB opaque PNG -> compressed to JPEG before ticket request.
-	if ticketReqs[0].Kind != "image" || ticketReqs[0].MimeType != "image/jpeg" || ticketReqs[0].ByteSize >= int64(len(largePNG)) {
-		t.Fatalf("first image should be compressed JPEG before ticket: %+v (orig=%d)", ticketReqs[0], len(largePNG))
+	if ticketReqs[0].Kind != "image" || ticketReqs[0].MimeType != "image/png" || ticketReqs[0].ByteSize != int64(len(largePNG)) || len(putBodies) != 2 || !bytes.Equal(putBodies[0], largePNG) || !bytes.Equal(putBodies[1], smallPNG) {
+		t.Fatal("image upload must preserve both original files")
 	}
 	// Second image was small PNG -> unchanged PNG.
 	if ticketReqs[1].Kind != "image" || ticketReqs[1].MimeType != "image/png" || ticketReqs[1].ByteSize != int64(len(smallPNG)) {
@@ -124,7 +123,7 @@ func TestDirectUploadMultiImageEditWithCompressionAndNoAuthOnR2(t *testing.T) {
 	if len(putBodies) != 2 || putContentLengths[0] != ticketReqs[0].ByteSize || int64(len(putBodies[0])) != ticketReqs[0].ByteSize {
 		t.Fatalf("R2 PUT body/Content-Length mismatch: lengths=%v tickets=%+v", putContentLengths, ticketReqs)
 	}
-	if putHeaders[0].Get("Content-Type") != "image/jpeg" || putHeaders[1].Get("Content-Type") != "image/png" {
+	if putHeaders[0].Get("Content-Type") != "image/png" || putHeaders[1].Get("Content-Type") != "image/png" {
 		t.Fatalf("R2 PUT Content-Type mismatch: %q %q", putHeaders[0].Get("Content-Type"), putHeaders[1].Get("Content-Type"))
 	}
 	if submitContentType != "application/json" {

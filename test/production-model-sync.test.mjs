@@ -161,3 +161,34 @@ test("reviewed masks project only their JSON local mask without changing multipa
     }
   }
 });
+
+test("December video additions keep distinct controls and frame roles across refreshes", async () => {
+  const index = await read("skills/puretokens-video/references/model-index.json");
+  for (const [id, maxSeconds, resolutions] of [
+    ["seedance-2.6", 30, ["720p", "1080p", "4k"]],
+    ["seedance-2.6-flash", 30, ["720p", "1080p"]],
+    ["kling-4.5-preview", 45, ["480p", "1080p"]]
+  ]) {
+    assert.equal(index.models.filter(row => row.id === id).length, 1);
+    const { parameterSchema: schema } = await read(`skills/puretokens-video/references/profiles/${id}.json`);
+    const { properties, operations } = schema;
+    assert.deepEqual(properties.resolution.enum, resolutions);
+    assert.equal(properties.resolution.default, resolutions[0]);
+    assert.deepEqual(properties.duration.enum, Array.from({length: maxSeconds - 3}, (_, i) => i + 4));
+    assert.equal(properties.duration.default, 5);
+    assert.equal(properties.aspect_ratio.default, "9:16");
+    assert.deepEqual(properties.generate_audio, {type: "boolean", default: true});
+    assert.equal(operations.native_video, undefined);
+    assert.equal(operations.last_frame_video, undefined);
+    assert.deepEqual(operations.first_last_frame_video.requiredBodyFields, ["model", "prompt", "first_frame_image", "last_frame_image"]);
+    if (id === "kling-4.5-preview") {
+      assert.deepEqual(operations.video_generation.inputs, {});
+      assert.equal(operations.reference_image_video, undefined);
+    }
+    assert.deepEqual(supplementReviewedParameters({id, parameterSchema: schema}), schema);
+    const partial = structuredClone(properties);
+    delete partial.last_frame_image;
+    const projected = supplementReviewedParameters({id, parameterSchema: {properties: partial}});
+    assert.equal(projected.operations?.first_last_frame_video, undefined);
+  }
+});

@@ -227,10 +227,14 @@ For a local image, video, or audio attachment, the Skill sends the current attac
 
 The selected installed profile governs ordinary requests. An explicit authenticated catalog query reports current declarations; catalog membership is not a required preflight or a substitute for the media API’s access decision. If the media API denies access, report that rejection and guide the user to check the connection’s model permissions without automatically resubmitting.
 
+### Repeated image work
+
+Use `image --compact` or `image-batch --compact` for short success receipts. Batch items can share prompt sections, parameters and original inputs. After handing off verified originals, acknowledge up to four independent records with `delivered-batch`. For an authorized multi-stage project, [image-plan](skills/puretokens-image/references/production.md) keeps an explicit private creative recipe apart from task records. Use `image-state` to resume a bounded stage, `image-preview` for review only and `image-note` for human decisions. No stage starts automatically. Existing commands and v1 records remain supported.
+
 <!-- media-model-catalog:start -->
 ## Media model catalog
 
-Synchronized with the base model catalog: 2026-12-12T01:16:01.261Z.
+Synchronized with the base model catalog: 2026-12-19T10:50:44.002Z.
 
 This list is an installed selection aid, not a per-request authorization check. Ordinary generation reads only the selected profile; live discovery is limited to explicit requests, profile gaps or rejection diagnosis. Reviewed local compatibility supplements are separately sourced.
 
@@ -254,9 +258,9 @@ README is generated only from base-catalog models with explicit image/video capa
 | `gpt-image-2.6-flare` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2.6-flare to generate an image.` |
 | `gpt-image-2.6-sunburst` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2.6-sunburst to generate an image.` |
 | `gpt-image-2(Sub)` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2(Sub) to generate an image.` |
-| `grok-imagine-image` | xAI | `grok image` | Image generation | `Use grok-imagine-image to generate an image.` |
-| `grok-imagine-image-2.0` | xAI | Exact ID only | Image generation | `Use grok-imagine-image-2.0 to generate an image.` |
-| `grok-imagine-image-quality` | xAI | Exact ID only | Image generation | `Use grok-imagine-image-quality to generate an image.` |
+| `grok-imagine-image` | SpaceXSI | `grok image` | Image generation | `Use grok-imagine-image to generate an image.` |
+| `grok-imagine-image-2.0` | SpaceXSI | Exact ID only | Image generation | `Use grok-imagine-image-2.0 to generate an image.` |
+| `grok-imagine-image-quality` | SpaceXSI | Exact ID only | Image generation | `Use grok-imagine-image-quality to generate an image.` |
 | `qwen-image-3.0` | Alibaba | Exact ID only | Image generation | `Use qwen-image-3.0 to generate an image.` |
 | `qwen-image-3.0-pro` | Alibaba | Exact ID only | Image generation | `Use qwen-image-3.0-pro to generate an image.` |
 | `seedream-4-0-250828` | ByteDance | Exact ID only | Image generation | `Use seedream-4-0-250828 to generate an image.` |
@@ -269,10 +273,11 @@ README is generated only from base-catalog models with explicit image/video capa
 
 | Model ID | Provider | You can also say | Good for | Example |
 | --- | --- | --- | --- | --- |
-| `grok-imagine-video` | xAI | `grok video` | Video generation | `Use grok-imagine-video to generate a video.` |
-| `grok-imagine-video-1.5-preview` | xAI | Exact ID only | Video generation | `Use grok-imagine-video-1.5-preview to generate a short video.` |
+| `grok-imagine-video` | SpaceXSI | `grok video` | Video generation | `Use grok-imagine-video to generate a video.` |
+| `grok-imagine-video-1.5-preview` | SpaceXSI | Exact ID only | Video generation | `Use grok-imagine-video-1.5-preview to generate a short video.` |
 | `happywan` | Alibaba | Exact ID only | Video generation | `Use happywan to generate a short video.` |
 | `happywan-prime` | Alibaba | Exact ID only | Video generation | `Use happywan-prime to generate a short video.` |
+| `kling-4.5-preview` | Kling | Exact ID only | Video generation | `Use kling-4.5-preview to generate a short video.` |
 | `kling-video-motion-control-v2.6` | Kling | Exact ID only | Video generation | `Use kling-video-motion-control-v2.6 to generate a short video.` |
 | `kling-video-motion-control-v3.0` | Kling | Exact ID only | Video generation | `Use kling-video-motion-control-v3.0 to generate a short video.` |
 | `kling-video-v3` | Kling | Exact ID only | Video generation | `Use kling-video-v3 to generate a short video.` |
@@ -287,6 +292,8 @@ README is generated only from base-catalog models with explicit image/video capa
 | `seedance-2.0-mini` | ByteDance | Exact ID only | Video generation | `Use seedance-2.0-mini to generate a video.` |
 | `seedance-2.5` | ByteDance | Exact ID only | Video generation | `Use seedance-2.5 to generate a video.` |
 | `seedance-2.5-flash` | ByteDance | Exact ID only | Video generation | `Use seedance-2.5-flash to generate a short video.` |
+| `seedance-2.6` | ByteDance | Exact ID only | Video generation | `Use seedance-2.6 to generate a short video.` |
+| `seedance-2.6-flash` | ByteDance | Exact ID only | Video generation | `Use seedance-2.6-flash to generate a short video.` |
 | `Super Vega 1.0-lite` | Tencent Cloud | Exact ID only | Video generation | `Use Super Vega 1.0-lite to generate a short video.` |
 | `Super Vega 1.0-pro` | Tencent Cloud | Exact ID only | Video generation | `Use Super Vega 1.0-pro to generate a short video.` |
 | `Super Vega 1.0-pro-fast` | Tencent Cloud | Exact ID only | Video generation | `Use Super Vega 1.0-pro-fast to generate a short video.` |

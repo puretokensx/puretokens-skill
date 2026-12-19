@@ -5,14 +5,14 @@ description: 当前宿主使用 Pure Tokens 连接，用户要求文字配音、
 
 # Pure Tokens Audio
 
-宿主绑定与本地失败停止：首次调用前按当前应用或用户明确指定绑定一个 host，全部命令沿用，不从安装目录推断。`active_connection_*`、`workbuddy_*` 或 `host_credential_adapter_unavailable` 本地失败后停止 API 流程，保留用户原任务和已有 task ID；不得自动调用 connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借用凭据。仅用户明确重查或有可验证的新依据时，在原 host 检查一次；换宿主须用户明确指定。“继续生成”本身不是重查、换宿主或重提授权；本次未发送不代表此前未提交。
+宿主绑定与本地失败停止：首次调用前按当前应用或用户指定绑定 host，全程沿用，不从目录推断。遇 `active_connection_*`、`workbuddy_*`、`host_credential_adapter_unavailable` 即停，保留用户原任务和已有 task ID。不得自动调用 connection、init、doctor、models 或其他 Skill 探测，不得枚举、更换 `--host` 或借凭据。仅明确重查或有可验证新依据才原 host 查一次，换宿主须用户指定。“继续生成”本身不是重查、换宿主或重提授权。本次未发送不代表此前未提交。
 
 ## 标准主流程
 
 1. **分流协议与省读**：默认模型已内联（配音 `stepaudio-2.5-tts` 默认音色 `cixingnansheng`/MP3、转写 `stepaudio-2.5-asr`、音效 `stepaudio-3-gen-preview`、StepFun 音乐 `stepaudio-3-music-preview`；非中文／多语种配音可按需选用 `eleven_multilingual_v2`、`eleven_v3` 或 `gemini-3.8-flash-tts`，先读对应 profile），常规默认请求无需先读 profile；查其他模型／高级参数只读 `references/profiles/<精确模型>.json`（选型才读 [索引](references/model-index.json)）。StepFun 音乐走异步 `kind=music`（读 [音乐指南](references/music-usage.md)）；`gemini-3.8-flash-tts`／`lyria-3.5`／`lyria-3-pro-preview` 走异步 `kind=audio_task`（读 [异步指南](references/async-audio-usage.md)）；ElevenLabs 规则见 [专用指南](references/elevenlabs-usage.md)。
 2. **执行一次**：调用原生执行器 `../.puretokens-executor/puretokens-api`（Windows 为 `puretokens-api.exe`），唯一传输固定 `https://api.puretokensx.com`（不读配置、不索 Key、不回退其他工具或 Skill）。写权限受限的绝对路径 UTF-8 JSON（生成音频填现有可写 `output_dir`，转写不填），传 `--delete-request` 自动清理临时文件：
    - 同步操作：`audio --host <host> --request <文件> --delete-request`（单次 POST 固定 `/v1/audio/speech`、`/transcriptions`、`/generate`，最多 90 秒，无轮询／重试）。
-   - 异步音乐／`audio_task`：一步式 `generate --host <host> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--record <路径>`；提交后自动落盘并等待首个 90 秒窗口自动取回，未完成时按 `next_command` 用 `resume` 续接）。
+   - 异步音乐／`audio_task`：一步式 `generate --compact --host <host> --request <文件> --delete-request --output-dir <现有绝对目录>`（可选 `--record <路径>`；提交后自动落盘并等待首个 90 秒窗口自动取回，未完成时按 `next_command` 用 `resume` 续接）。
 3. **如实交付**：转写直接展示 `result.text`；音频按宿主可用方式交接 `artifact.path` 原文件（[客户端交付](../puretokens-update/references/host-delivery.md)），异步任务实际交接后执行 `delivered`。
 
 ## 需求与操作

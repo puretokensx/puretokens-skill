@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://puretokensx.com/schemas/delivered-batch.schema.json",
+  "type": "object",
+  "required": [
+    "items"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "items": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "required": [
+          "method",
+          "record_path"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "index": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 7
+          },
+          "record_path": {
+            "type": "string",
+            "minLength": 1
+          },
+          "method": {
+            "enum": [
+              "attached",
+              "rendered_inline",
+              "path_presented"
+            ]
+          }
+        }
+      }
+    }
+  }
+}

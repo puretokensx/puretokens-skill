@@ -45,6 +45,15 @@ type mediaOperation struct {
 
 func loadProfile(request taskRequest, svc service) (modelProfile, error) {
 	var profile modelProfile
+	if request.Kind == "image" {
+		if cached, ok := svc.imageProfiles[request.Model]; ok {
+			gap, err := profileRequestGap(request, cached)
+			if err != nil || !gap {
+				return cached, err
+			}
+			return loadLiveProfile(request, svc)
+		}
+	}
 	if !validModelID(request.Model) {
 		return profile, errors.New("Choose an exact model ID from the model index.")
 	}
@@ -64,6 +73,9 @@ func loadProfile(request taskRequest, svc service) (modelProfile, error) {
 				return profile, err
 			}
 			if !gap {
+				if svc.imageProfiles != nil && request.Kind == "image" {
+					svc.imageProfiles[request.Model] = profile
+				}
 				return profile, nil
 			}
 			if reviewed, exists := reviewedVideoProfile(request.Model); exists && request.Kind == "video" {
@@ -83,6 +95,9 @@ func loadProfile(request taskRequest, svc service) (modelProfile, error) {
 }
 
 func loadLiveProfile(request taskRequest, svc service) (modelProfile, error) {
+	if svc.offlineProfiles {
+		return modelProfile{}, errors.New("Installed profile does not cover this request. No catalog request was sent.")
+	}
 	body, status, _, _, _, err := svc.request(context.Background(), http.MethodGet, "/v1/media/models", nil, "")
 	if err == nil && status == 200 {
 		var catalog struct {

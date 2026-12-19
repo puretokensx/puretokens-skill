@@ -13,11 +13,6 @@
       "maxItems": 4,
       "items": {
         "type": "object",
-        "required": [
-          "operation",
-          "model",
-          "prompt"
-        ],
         "properties": {
           "label": {
             "type": "string",
@@ -58,11 +53,143 @@
           },
           "poll": {
             "$ref": "executor-request.schema.json#/properties/poll"
+          },
+          "parts": {
+            "type": "object",
+            "maxProperties": 32,
+            "patternProperties": {
+              "^[\\p{L}\\p{N}_-]{1,64}$": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "minLength": 1
+              }
+            },
+            "additionalProperties": false
           }
         },
         "additionalProperties": false
       }
+    },
+    "shared": {
+      "$ref": "#/properties/items/items",
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "label"
+            ]
+          },
+          {
+            "required": [
+              "record_path"
+            ]
+          }
+        ]
+      }
     }
   },
-  "additionalProperties": false
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "not": {
+          "required": [
+            "shared"
+          ],
+          "properties": {
+            "shared": {
+              "required": [
+                "model"
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "required": [
+                "model"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "required": [
+            "shared"
+          ],
+          "properties": {
+            "shared": {
+              "required": [
+                "operation"
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "required": [
+                "operation"
+              ]
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "not": {
+          "required": [
+            "shared"
+          ],
+          "properties": {
+            "shared": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prompt"
+                  ]
+                },
+                {
+                  "required": [
+                    "parts"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "items": {
+            "items": {
+              "anyOf": [
+                {
+                  "required": [
+                    "prompt"
+                  ]
+                },
+                {
+                  "required": [
+                    "parts"
+                  ]
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ]
 }

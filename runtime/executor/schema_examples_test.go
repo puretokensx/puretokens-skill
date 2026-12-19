@@ -1224,6 +1224,15 @@ func TestContractExamples(t *testing.T) {
 		capture("image-batch-partial-circuit-break", "image-batch-receipt.schema.json", out.Bytes())
 	})
 
+	t.Run("compact image production", func(t *testing.T) {
+		m := productionServer(t)
+		p := imageProject{dir: t.TempDir(), id: "proof"}
+		body := `{"shared":{"model":"gpt-image-2.6","operation":"generate","prompt":"example"},"items":[{"label":"one"},{"label":"two","parts":{"view":"left"}}]}`
+		capture("production-compact", "image-compact-batch.schema.json", []byte(planCall(t, p, m.svc, 0, body, true)))
+		capture("production-handoffs", "delivered-batch.schema.json", []byte(recordList(p, 0, 2, "attached")))
+		capture("production-plan", "image-plan.schema.json", []byte(body))
+	})
+
 	if outputPath := os.Getenv("PURETOKENS_SCHEMA_EXAMPLES_OUT"); outputPath != "" {
 		data, err := json.MarshalIndent(examples, "", "  ")
 		if err != nil {

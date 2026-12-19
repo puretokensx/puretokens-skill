@@ -296,6 +296,25 @@ test("source installer synchronizes Skills and exactly one native executor", asy
   const executor = path.join(target, ".puretokens-executor", process.platform === "win32" ? "puretokens-api.exe" : "puretokens-api");
   const { stdout: version } = await execFile(executor, ["--version"]);
   assert.equal(version.trim(), packageManifest.version);
+  const production = JSON.parse(await readFile(path.join(target, "puretokens-image/references/execution-contract.json"), "utf8")).result.outputIntent.independentImages;
+  assert.equal(production.boundedGroup.maxItems, 4);
+  assert.equal(production.production.requiresReviewedPriorDelivery, true);
+  const guide = await readFile(path.join(target, "puretokens-image", production.production.guide), "utf8");
+  for (const name of ["image-plan", "image-state", "image-note", "image-preview", "delivered-batch"]) assert.ok(guide.includes(name));
+  const workspace = await mkdtemp(path.join(os.tmpdir(), "pt-image-offline-"));
+  t.after(() => rm(workspace, { recursive: true, force: true }));
+  const metrics = path.join(workspace, "metrics.json");
+  const stage = JSON.stringify({
+    shared: { model: "gpt-image-2.6", operation: "generate", parts: { style: "fixed" } },
+    items: [{ label: "A", parts: { view: "left" } }, { label: "B", parts: { view: "right" } }]
+  });
+  const data = execFileSync(executor, ["image-plan", "--host", "antigravity", "--plan", "offline", "--output-dir", workspace, "--dry-run", "--metrics", metrics], { input: stage });
+  const result = JSON.parse(data);
+  assert.equal(result.support.api_request_attempted, false);
+  assert.equal(result.batch_status, "validated");
+  assert.equal(result.total_items, 2);
+  assert.equal(JSON.parse(await readFile(metrics, "utf8")).receipt_bytes, data.length);
+  assert.deepEqual(await readdir(workspace), ["metrics.json"]);
 });
 
 test("source installer exposes explicit init with compact guidance and on-demand help", async (t) => {
