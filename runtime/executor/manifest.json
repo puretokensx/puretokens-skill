@@ -1,31 +1,31 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-api-executor",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "artifacts": {
     "darwin-amd64": {
       "path": "bin/puretokens-api-darwin-amd64",
-      "sha256": "a3db206848c1f4afb35e7836daeac0392c321b9e51a697f9aa239b79f438c7fe"
+      "sha256": "baba538266ac7896073df3acfddd4c02e663d547b8b8d71ec3ee396624ef65a1"
     },
     "darwin-arm64": {
       "path": "bin/puretokens-api-darwin-arm64",
-      "sha256": "66d68f04edabb59427442330702e973cc9eb7d9cac84cb4d2f833701414089f9"
+      "sha256": "ea310defa3eb4ef97a348846b777c9c76156f811a386f590d734ef6bf05b16c7"
     },
     "linux-amd64": {
       "path": "bin/puretokens-api-linux-amd64",
-      "sha256": "b2d74a73bb52d5487dfe3c391a51991ba8dbf4f186d8b5fe74d3a25c86ea0579"
+      "sha256": "1bf20760a50136d0e8e1233becd7b7f11f474f874a3dfe4f698b2b395e0e6403"
     },
     "linux-arm64": {
       "path": "bin/puretokens-api-linux-arm64",
-      "sha256": "8bf20b5b69fc017b1c87d6f7402f5e0200bf172db0c2447fac1e7a43eb8b8c97"
+      "sha256": "bf2deb3f804fc2018520bba8c2bbf99e1c223062f9881fa3067e4e477a5a0741"
     },
     "windows-amd64": {
       "path": "bin/puretokens-api-windows-amd64.exe",
-      "sha256": "a77339c93f7898d245cc513fb3594d60585b63e72c91524b4c539433b7592098"
+      "sha256": "a21a4893d053a2fecba9b6ce26757657b01aef324f02b52d16e8d6f120147f1a"
     },
     "windows-arm64": {
       "path": "bin/puretokens-api-windows-arm64.exe",
-      "sha256": "7ead44e3121abc55463b2fe80330bfbee028c5922fdfeb86b36ac2d9629b954f"
+      "sha256": "9d343a36f7f6fa58998d5b4f17cdda678b9e23d05bf1163038bc064f449c0974"
     }
   }
 }

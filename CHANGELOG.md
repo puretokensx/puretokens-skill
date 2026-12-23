@@ -4,6 +4,11 @@
 
 # Changelog
 
+## 2.4.1 (unreleased)
+
+- Added local original-image review with a read-only input command, bounded findings, partial recovery and an optional isolated host reviewer. No additional generation requests or client settings are required.
+- Extended project notes to track references, pending records and explicit reversals. Preserved same-task recovery, original files and separate delivery confirmation.
+
 ## 2.4.0 - 2026-12-19
 
 - Added `seedance-2.6`, `seedance-2.6-flash` and `kling-4.5-preview` with model-specific duration, resolution, audio and reference checks. A lone end frame cannot silently become the start frame.

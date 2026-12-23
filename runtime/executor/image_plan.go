@@ -272,6 +272,9 @@ func (p imageProject) execute(o productionOptions, input io.Reader, dry bool, ou
 	}
 	fr := frozenRecipe{Pins: map[string]string{}}
 	if o.Start == 0 {
+		if _, err := os.Lstat(p.file("review")); !errors.Is(err, os.ErrNotExist) {
+			return localStop(out, "plan_already_started")
+		}
 		if _, err := os.Lstat(p.file("cursor")); !errors.Is(err, os.ErrNotExist) {
 			return localStop(out, "plan_already_started")
 		}
@@ -288,6 +291,10 @@ func (p imageProject) execute(o productionOptions, input io.Reader, dry bool, ou
 		c, e := p.cursor()
 		if e != nil || o.Start != c.Start+len(c.Labels) || o.Start >= c.Total || c.Host != svc.host {
 			return localStop(out, "stale_stage_or_host")
+		}
+		s, err := p.readReview()
+		if err != nil || s.Revision > 0 && (!p.reviewMatchesStage(s, c) || p.reviewState(s).Route != "complete") {
+			return localStop(out, "previous_review_incomplete")
 		}
 		for i := c.Start; i < o.Start; i++ {
 			if _, err := p.delivered(i); err != nil {
@@ -369,63 +376,53 @@ func (j *stageJournal) reserve(i int) error {
 }
 
 func (p imageProject) state(out io.Writer) error {
-	c, err := p.cursor()
+	c, cursorErr := p.cursor()
+	s, err := p.readReview()
 	if err != nil {
-		return localStop(out, "plan_unavailable")
+		return localStop(out, "invalid_review_state")
 	}
 	note, err := p.readNote()
 	if err != nil {
 		return localStop(out, "note_unavailable")
+	}
+	if cursorErr != nil {
+		if _, err := os.Lstat(p.file("cursor")); !errors.Is(err, os.ErrNotExist) || s.Stage != nil || s.Revision == 0 && note.Revision == 0 {
+			return localStop(out, "plan_unavailable")
+		}
+		state := map[string]any{"ok": true, "plan": p.id, "creative": note, "next_step": "review_records"}
+		if len(note.Records) > 0 {
+			rows := make([]map[string]any, 0, len(note.Records))
+			for _, path := range note.Records {
+				rows = append(rows, imageRecordState(path, "", false))
+			}
+			state["items"] = rows
+		}
+		if s.Revision != 0 {
+			state["review_revision"] = s.Revision
+			current := true
+			for _, a := range s.Selection.Items {
+				if len(note.Records) > 0 && !slices.Contains(note.Records, a.Record) {
+					current = false
+				}
+			}
+			if current {
+				view := p.reviewState(s)
+				state["review"] = view
+				state["records"] = s.Selection.Items
+			}
+		}
+		writeJSON(out, state)
+		return nil
 	}
 	rows := make([]map[string]any, 0, len(c.Labels))
 	done := c.Start
 	next := "review_records"
 	for i, label := range c.Labels {
 		path := p.record(c.Start + i)
-		row := map[string]any{"label": label, "record_path": path, "status": "unknown", "next_step": "stop"}
+		row := imageRecordState(path, label, slices.Contains(c.NotSubmitted, i))
 		rows = append(rows, row)
-		if slices.Contains(c.NotSubmitted, i) {
-			row["status"] = "not_submitted"
-			continue
-		}
-		r, e := loadTaskRecord(path)
-		if e != nil || r.Kind != "image" {
-			continue
-		}
-		row["task_id"] = r.TaskID
-		row["model"] = r.Model
-		row["submission_outcome"] = r.SubmissionOutcome
-		row["status"] = continuationStatus(r.Status)
-		if r.LastFailure != nil {
-			row["failure"] = r.LastFailure
-		}
-		switch {
-		case r.ReconciliationRequired:
-			row["status"] = "reconciliation_required"
-		case r.TaskID == "" || r.SubmissionOutcome == "unknown":
-			row["status"] = "unknown"
-			if r.SubmissionOutcome == "rejected" || r.SubmissionOutcome == "not_submitted" {
-				row["status"] = r.SubmissionOutcome
-			}
-		case r.Status == "unknown" || terminalFailure(r.Status):
-		case terminalSuccess(r.Status):
-			if r.Downloaded[0] != "" {
-				row["original"] = r.Downloaded[0]
-				if r.deliveryComplete() {
-					row["next_step"] = "done"
-					done++
-				} else {
-					row["next_step"] = "verify_local_then_deliver"
-				}
-			} else {
-				row["next_step"] = "check_content_receipt"
-			}
-		default:
-			row["next_step"] = "check_before_resume"
-			row["wait_windows_completed"] = r.WaitWindowsCompleted
-			if r.RetryNotBefore != "" {
-				row["retry_not_before"] = r.RetryNotBefore
-			}
+		if row["next_step"] == "done" {
+			done++
 		}
 	}
 	state := map[string]any{"ok": true, "plan": p.id, "creative": note, "total": c.Total, "delivered": done, "start": c.Start, "items": rows}
@@ -437,7 +434,77 @@ func (p imageProject) state(out io.Writer) error {
 		next = "review_before_next_stage"
 		state["next_start"] = done
 	}
+	if s.Revision > 0 {
+		state["review_revision"] = s.Revision
+		if s.Stage == nil || *s.Stage > c.Start {
+			return localStop(out, "stale_review_stage")
+		}
+		if *s.Stage < c.Start && (next == "done" || next == "review_before_next_stage") {
+			next = "review_pending"
+			delete(state, "next_start")
+		}
+		if *s.Stage == c.Start {
+			if !p.reviewMatchesStage(s, c) {
+				return localStop(out, "stale_review_stage")
+			}
+			view := p.reviewState(s)
+			state["review"] = view
+			if view.Route != "complete" && (next == "done" || next == "review_before_next_stage") {
+				next = "review_pending"
+				delete(state, "next_start")
+			}
+		}
+	}
 	state["next_step"] = next
 	writeJSON(out, state)
 	return nil
+}
+
+// Read only explicitly named records. A missing record is never permission to submit.
+func imageRecordState(path, label string, skipped bool) map[string]any {
+	row := map[string]any{"label": label, "record_path": path, "status": "unknown", "next_step": "stop"}
+
+	if skipped {
+		row["status"] = "not_submitted"
+		return row
+	}
+	r, e := loadTaskRecord(path)
+	if e != nil || r.Kind != "image" {
+		return row
+	}
+	row["task_id"] = r.TaskID
+	row["model"] = r.Model
+	row["submission_outcome"] = r.SubmissionOutcome
+	row["status"] = continuationStatus(r.Status)
+	if r.LastFailure != nil {
+		row["failure"] = r.LastFailure
+	}
+	switch {
+	case r.ReconciliationRequired:
+		row["status"] = "reconciliation_required"
+	case r.TaskID == "" || r.SubmissionOutcome == "unknown":
+		row["status"] = "unknown"
+		if r.SubmissionOutcome == "rejected" || r.SubmissionOutcome == "not_submitted" {
+			row["status"] = r.SubmissionOutcome
+		}
+	case r.Status == "unknown" || terminalFailure(r.Status):
+	case terminalSuccess(r.Status):
+		if r.Downloaded[0] != "" {
+			row["original"] = r.Downloaded[0]
+			if r.deliveryComplete() {
+				row["next_step"] = "done"
+			} else {
+				row["next_step"] = "verify_local_then_deliver"
+			}
+		} else {
+			row["next_step"] = "check_content_receipt"
+		}
+	default:
+		row["next_step"] = "check_before_resume"
+		row["wait_windows_completed"] = r.WaitWindowsCompleted
+		if r.RetryNotBefore != "" {
+			row["retry_not_before"] = r.RetryNotBefore
+		}
+	}
+	return row
 }

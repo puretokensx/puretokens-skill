@@ -299,6 +299,9 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		options.register(flags, command)
 	}
 	parseErr := flags.Parse(args[1:])
+	if (command == "image-review-input" || command == "image-review") && *metrics != "" {
+		return localStop(output, "invalid_options")
+	}
 	if parseErr == nil && (isOneStepCommand(command) || command == "image-batch" || command == "resume" || command == "delivered" || productionCommand(command)) {
 		support.compact = *compact
 		if *metrics != "" {

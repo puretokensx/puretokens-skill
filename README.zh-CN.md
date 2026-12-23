@@ -207,6 +207,8 @@ Claude Desktop 请选择本地 Code 会话并使用宿主 ID `claude-desktop`；
 
 单张或 2～4 项独立图片可用 `image --compact`、`image-batch --compact`。批内共用提示词、参数和参考图，原件实际交接后一次 `delivered-batch` 记账。允许保留创作原稿时，可按[连续图片制作](skills/puretokens-image/references/production.md)使用 `image-plan` 分批、`image-state` 接手、`image-preview` 初筛、`image-note` 记录创作决定。不会后台发单，旧命令和 v1 记录仍可用。
 
+连续修改和批量制作按需启用[原件审图](skills/puretokens-image/references/visual-review.md)。宿主有能力且获授权时，一批交给一个无历史的只读代理，主会话只收短结论。其他客户端只查必要原图，无法判断就保留待检。无需保存提示词即可记录短决定与检查进度。原件、对照角色或标准改变时重新判断。交付与用户定稿分别确认。普通单张保持短路径。参见[离线测量](references/image-review-validation.md)。
+
 <!-- media-model-catalog:start -->
 ## 媒体模型清单
 

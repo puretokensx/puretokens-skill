@@ -314,7 +314,16 @@ test("source installer synchronizes Skills and exactly one native executor", asy
   assert.equal(result.batch_status, "validated");
   assert.equal(result.total_items, 2);
   assert.equal(JSON.parse(await readFile(metrics, "utf8")).receipt_bytes, data.length);
+  const review = production.production.visualReview;
+  const instructions = await readFile(path.join(target, "puretokens-image", review.guide), "utf8");
+  for (const name of [review.readOnly, review.checkpoint, ...review.routes]) assert.ok(instructions.includes(name));
+  const args = ["--plan", "offline", "--output-dir", workspace];
+  assert.throws(() => execFileSync(executor, [review.readOnly, ...args], { input: '{"target":"identity"}' }),
+    error => JSON.parse(error.stdout).local_error_code === "invalid_review_selection");
   assert.deepEqual(await readdir(workspace), ["metrics.json"]);
+  const note = execFileSync(executor, ["image-note", ...args], { input: '{"revision":0,"active":"A"}' });
+  assert.equal(JSON.parse(note).revision, 1);
+  assert.equal(JSON.parse(execFileSync(executor, ["image-state", ...args])).creative.active, "A");
 });
 
 test("source installer exposes explicit init with compact guidance and on-demand help", async (t) => {

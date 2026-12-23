@@ -20,13 +20,13 @@ type productionOptions struct {
 
 func productionCommand(cmd string) bool {
 	switch cmd {
-	case "image-plan", "image-state", "image-note", "image-preview", "delivered-batch":
+	case "image-review", "image-review-input", "image-plan", "image-state", "image-note", "image-preview", "delivered-batch":
 		return true
 	}
 	return false
 }
 func (o *productionOptions) register(f *flag.FlagSet, cmd string) {
-	if cmd == "image-plan" || cmd == "image-state" || cmd == "image-note" {
+	if cmd == "image-review" || cmd == "image-review-input" || cmd == "image-plan" || cmd == "image-state" || cmd == "image-note" {
 		f.StringVar(&o.Plan, "plan", "", "")
 	}
 	if cmd == "image-plan" {
@@ -71,6 +71,9 @@ func (o productionOptions) run(cmd string, f *flag.FlagSet, dir string, dry bool
 	}
 	p := imageProject{dir: dir, id: o.Plan}
 	// Reading the last atomic checkpoint is possible even during a foreground wait.
+	if cmd == "image-review-input" {
+		return p.review(input, out, false)
+	}
 	if cmd == "image-state" {
 		return p.state(out)
 	}
@@ -79,6 +82,9 @@ func (o productionOptions) run(cmd string, f *flag.FlagSet, dir string, dry bool
 		return localStop(out, "project_busy")
 	}
 	defer unlock()
+	if cmd == "image-review" {
+		return p.review(input, out, true)
+	}
 	if cmd == "image-note" {
 		return p.note(input, out)
 	}
@@ -187,12 +193,16 @@ func (p imageProject) file(suffix string) string {
 func (p imageProject) record(i int) string { return p.file(stageNumber(i) + ".task") }
 
 type creativeNote struct {
-	Revision  int      `json:"revision"`
-	Goal      string   `json:"goal"`
-	Active    string   `json:"active"`
-	Retired   []string `json:"retired"`
-	Confirmed []string `json:"confirmed"`
-	Todo      string   `json:"todo"`
+	Revision   int               `json:"revision"`
+	Goal       string            `json:"goal"`
+	Active     string            `json:"active"`
+	Retired    []string          `json:"retired"`
+	Confirmed  []string          `json:"confirmed"`
+	Todo       string            `json:"todo"`
+	Reasons    map[string]string `json:"reasons,omitempty"`
+	References map[string]string `json:"references,omitempty"`
+	Records    []string          `json:"records,omitempty"`
+	Restore    []string          `json:"restore,omitempty"`
 }
 
 func (p imageProject) readNote() (creativeNote, error) {
@@ -202,7 +212,7 @@ func (p imageProject) readNote() (creativeNote, error) {
 		return creativeNote{}, nil
 	}
 	data, _ := json.Marshal(n)
-	if err != nil || n.Revision < 1 || len(data) > 4096 || privateReference(data) {
+	if err != nil || n.Revision < 1 || len(n.Restore) != 0 || len(data) > 4096 || privateReference(data) || !p.validDetails(n) {
 		return n, invalidRecipe
 	}
 	return n, nil
@@ -213,8 +223,12 @@ func (p imageProject) note(input io.Reader, out io.Writer) error {
 	if err != nil || readLocal(input, &n) != nil || n.Revision != old.Revision || n.Revision < 0 {
 		return localStop(out, "invalid_or_stale_note")
 	}
-	data, _ := json.Marshal(n)
-	if len(data) > 4096 || privateReference(data) || slices.Contains(n.Retired, n.Active) {
+	for _, id := range n.Restore {
+		if !slices.Contains(old.Retired, id) || slices.Contains(n.Retired, id) {
+			return localStop(out, "invalid_restore")
+		}
+	}
+	if !p.validDetails(n) || slices.Contains(n.Retired, n.Active) {
 		return localStop(out, "invalid_note")
 	}
 	for _, id := range n.Confirmed {
@@ -223,11 +237,16 @@ func (p imageProject) note(input io.Reader, out io.Writer) error {
 		}
 	}
 	for _, id := range old.Retired {
-		if !slices.Contains(n.Retired, id) {
+		if !slices.Contains(n.Retired, id) && !slices.Contains(n.Restore, id) {
 			return localStop(out, "retired_version")
 		}
 	}
+	n.Restore = nil
 	n.Revision++
+	data, _ := json.Marshal(n)
+	if len(data) > 4096 || privateReference(data) {
+		return localStop(out, "invalid_note")
+	}
 	if saveProject(p.file("note"), n, old.Revision == 0) != nil {
 		return localStop(out, "note_not_saved")
 	}
@@ -238,4 +257,32 @@ func (p imageProject) note(input io.Reader, out io.Writer) error {
 func privateReference(data []byte) bool {
 	lower := strings.ToLower(string(data))
 	return strings.Contains(lower, "://") || strings.Contains(lower, ";base64,") || strings.Contains(lower, "bearer ")
+}
+
+func (p imageProject) validDetails(n creativeNote) bool {
+	if len(n.Records) > maxImageBatchItems || len(n.References) > 8 {
+		return false
+	}
+	for i, path := range n.Records {
+		if !safeReviewPath(path) || filepath.Dir(path) != filepath.Clean(p.dir) || slices.Contains(n.Records[:i], path) {
+			return false
+		}
+	}
+	for _, value := range slices.Concat([]string{n.Goal, n.Active, n.Todo}, n.Confirmed, n.Retired) {
+		if unsafeReviewText.MatchString(value) {
+			return false
+		}
+	}
+
+	for id, reason := range n.Reasons {
+		if !slices.Contains(n.Retired, id) || !reviewText(reason) {
+			return false
+		}
+	}
+	for role, path := range n.References {
+		if !recipeKey.MatchString(role) || !safeReviewPath(path) {
+			return false
+		}
+	}
+	return true
 }

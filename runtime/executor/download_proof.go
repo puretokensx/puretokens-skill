@@ -34,6 +34,16 @@ func fingerprintDownload(path, mediaType string) (downloadProof, error) {
 	if !validMediaFile(path, mediaType) {
 		return proof, errors.New("download is not valid media")
 	}
+	return hashDownload(path, mediaType)
+}
+
+// Revalidate previously verified review inputs without decoding the pixels again.
+// New downloads and actual handoffs still use fingerprintDownload.
+func hashDownload(path, mediaType string) (downloadProof, error) {
+	var proof downloadProof
+	if _, err := os.Lstat(path + ".incomplete"); !os.IsNotExist(err) {
+		return proof, errors.New("download incomplete")
+	}
 	before, err := os.Lstat(path)
 	if err != nil || !before.Mode().IsRegular() {
 		return proof, errors.New("download unavailable")

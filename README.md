@@ -231,6 +231,8 @@ The selected installed profile governs ordinary requests. An explicit authentica
 
 Use `image --compact` or `image-batch --compact` for short success receipts. Batch items can share prompt sections, parameters and original inputs. After handing off verified originals, acknowledge up to four independent records with `delivered-batch`. For an authorized multi-stage project, [image-plan](skills/puretokens-image/references/production.md) keeps an explicit private creative recipe apart from task records. Use `image-state` to resume a bounded stage, `image-preview` for review only and `image-note` for human decisions. No stage starts automatically. Existing commands and v1 records remain supported.
 
+For repeated edits and batches, [original-image review](skills/puretokens-image/references/visual-review.md) keeps pixels out of the main conversation when an authorized host can run one isolated, read-only reviewer. Other hosts inspect only outstanding originals inline or explicitly report pending checks. A local checkpoint can retain short decisions and findings without a prompt recipe. Changes to original bytes, comparison roles or criteria invalidate reuse. Delivery and final approval are independent. Single images keep the short path. See the [offline measurements](references/image-review-validation.md).
+
 <!-- media-model-catalog:start -->
 ## Media model catalog
 

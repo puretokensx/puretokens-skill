@@ -109,6 +109,21 @@
           "state": "image-state",
           "userDecisions": "image-note",
           "reviewOnly": "image-preview",
+          "visualReview": {
+            "readOnly": "image-review-input",
+            "checkpoint": "image-review",
+            "routes": [
+              "isolated",
+              "inline",
+              "pending",
+              "complete",
+              "check_originals"
+            ],
+            "originalsRequired": true,
+            "confirmsDelivery": false,
+            "confirmsAcceptance": false,
+            "guide": "references/visual-review.md"
+          },
           "guide": "references/production.md"
         },
         "stopOnFailureUnknownOrExhaustedPending": true,
