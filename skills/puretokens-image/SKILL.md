@@ -20,6 +20,10 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 - 2～4 个独立 brief 改用 `image-batch`，同样选项，传 `{"shared":{"model":"gpt-image-2.6","operation":"generate"},"items":[{"prompt":"A"},{"prompt":"B"}]}`。合成图一项，同一 brief 候选才用允许的 `n`，歧义先确认。禁止并发开进程。连续修改、依赖或跨批按[生产说明](references/production.md)先读轻量状态，每批交付并完成所需质检再继续。
 - 收到回执后直接按 `next_step` 执行，不在 wait、content、deliver 之间插入任务清单或额外规划，切勿自行用 shell 串接 `submit && wait && content`。
 
+## 会话包体积
+
+当宿主提供当前会话快照导出与替换接口时，先按 `../puretokens-update/references/session-compression.md` 使用本地 `puretokens-api session-compress`。完整快照超过 50 MiB 才压缩，图片原件、任务记录、防重复提交和质检规则不因此改变。宿主没有替换接口时，不伪称已经压缩完整会话，只继续使用本 Skill 的轻量状态、原件路径和精简回执。
+
 ## 交付与停止
 
 <!-- generated:operations -->

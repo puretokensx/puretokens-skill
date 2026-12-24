@@ -116,6 +116,7 @@ type taskRequest struct {
 	ReconciliationRequired bool   `json:"reconciliation_required,omitempty"`
 	WaitWindowsCompleted   int    `json:"wait_windows_completed,omitempty"`
 	route                  string
+	referenceSchema        *parameterSchema
 
 	Kind           string         `json:"kind"`
 	Operation      string         `json:"operation"`
@@ -136,6 +137,7 @@ type pollRequest struct {
 }
 
 type receipt struct {
+	SubmissionID         string             `json:"submission_id,omitempty"`
 	DownloadLink         *imageDownloadLink `json:"download_link,omitempty"`
 	Validation           *mediaValidation   `json:"validation,omitempty"`
 	RequestedCount       int                `json:"requested_count,omitempty"`
@@ -196,6 +198,7 @@ type initReceipt struct {
 }
 
 type service struct {
+	submissionID    string
 	imageHandoff    bool
 	offlineProfiles bool
 	imageProfiles   map[string]modelProfile
@@ -240,6 +243,11 @@ func run(args []string, input io.Reader, output io.Writer) error {
 		dispatchOperationsReceipt("installed")
 		return nil
 	}
+	// Session snapshots are local host artifacts. This command never reads a
+	// connection, opens a network request or creates a media task.
+	if len(args) > 0 && args[0] == "session-compress" {
+		return runSessionCompression(args[1:], input, output)
+	}
 	if len(args) == 1 && args[0] == "--build-info" {
 		writeJSON(output, map[string]string{"version": resolvedExecutorVersion(), "source_sha256": executorSourceSHA256})
 		return nil
@@ -276,7 +284,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	defer func() { dispatchOperationsReceipt(support.operationsEvent) }()
 	output = support
 	if len(args) < 1 {
-		writeReceipt(output, validationFailure("Choose init, doctor, connection, balance, models, model-groups, evaluate, audio, audio-verify, embedding, rerank, preflight, submit, status, wait, content, download-link, resume, redeliver or delivered."))
+		writeReceipt(output, validationFailure("Choose init, doctor, connection, balance, models, model-groups, evaluate, audio, audio-verify, embedding, rerank, session-compress, preflight, submit, status, wait, content, download-link, resume, redeliver or delivered."))
 		return errors.New("missing command")
 	}
 
@@ -353,7 +361,7 @@ func run(args []string, input io.Reader, output io.Writer) error {
 	isBatch := command == "image-batch"
 	isTask := isOneStep || command == "submit" || command == "status" || command == "wait" || command == "content" || command == "download-link" || command == "resume" || command == "redeliver" || command == "delivered" || command == "preflight"
 	if !isTask && !isBatch && command != "init" && command != "doctor" && command != "connection" && command != "balance" && command != "models" && command != "evaluate" && command != "audio" && command != "audio-verify" && !isRetrievalCommand(command) {
-		writeReceipt(output, validationFailure("Choose image, image-batch, video, generate, resume, audio, evaluate, embedding, rerank, models, balance, doctor, init, connection, preflight, submit, status, wait, content, redeliver or delivered."))
+		writeReceipt(output, validationFailure("Choose image, image-batch, video, generate, resume, audio, evaluate, embedding, rerank, session-compress, models, balance, doctor, init, connection, preflight, submit, status, wait, content, redeliver or delivered."))
 		return errors.New("unknown command")
 	}
 	if command == "evaluate" || command == "audio" || command == "audio-verify" || isRetrievalCommand(command) {
@@ -469,9 +477,8 @@ func run(args []string, input io.Reader, output io.Writer) error {
 			}
 		}
 	}
-	// A lost submission response cannot be recovered by finding another
-	// credential. Preserve its recorded outcome and stop before any host read.
-	if isTask && hasLoadedRecord && request.TaskID == "" {
+	// Legacy or unsubmitted records have no safe remote recovery handle.
+	if isTask && hasLoadedRecord && request.TaskID == "" && !loadedRecord.canLookupSubmission(command) {
 		svc.localRecoveryOnly = true
 		return executeRecordedTask(command, *recordFile, request, *index, *outputDir, output, svc)
 	}
@@ -840,7 +847,7 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 	}
 	path, contentType, body, directOK, err = tryDirectUploadRequestBody(context.Background(), svc, request)
 	if err != nil {
-		writeReceipt(output, validationFailure("The current attachment could not be prepared; no API request was sent."))
+		writeReceipt(output, attachmentPreparationFailure(request, err))
 		return err
 	}
 	if !directOK {
@@ -850,7 +857,7 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 				writeReceipt(output, mergeFailure(taskReceipt(request, "", ""), videoTooLargeFailure()))
 				return err
 			}
-			writeReceipt(output, validationFailure("The current attachment could not be prepared; no API request was sent."))
+			writeReceipt(output, attachmentPreparationFailure(request, err))
 			return err
 		}
 	}
@@ -861,10 +868,23 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 	endSubmit := svc.measure("submission")
 	response, status, retryAfter, apiCode, apiMessage, err := svc.request(context.Background(), http.MethodPost, path, body, contentType)
 	endSubmit()
+	taskID, state, reconciliationRequired, identityCode := parseKindTaskIdentity(request.Kind, response, true)
+	uncertain := err != nil || status >= 500 || status == http.StatusRequestTimeout || (status >= 200 && status < 300 && identityCode != "")
+	if uncertain && svc.submissionID != "" && retryAfter == 0 && (err == nil || errors.Is(err, errAPIResponseUnreadable) || isInterruptedTransfer(err)) {
+		// The lookup must not replace evidence about the failed submission.
+		recovery := svc
+		recovery.support = nil
+		if recovered := recovery.lookupImageSubmission(svc.submissionID, request.Model); recovered != "" {
+			taskID, state, reconciliationRequired, identityCode = recovered, "pending", false, ""
+			status, err = http.StatusOK, nil
+		}
+	}
 	if err != nil || status < 200 || status >= 300 {
 		result := mergeFailure(taskReceipt(request, "", ""), withTransportFailure(apiFailure("submission", status, retryAfter, apiCode, apiMessage, "Review the returned error before changing this request."), err))
 		result.SubmissionOutcome = "rejected"
-		if err != nil || status >= 500 || (status >= 300 && status < 400) {
+		if status == 400 && err == nil && apiCode == "request_body_incomplete" {
+			result.SubmissionOutcome = "not_submitted"
+		} else if uncertain || (status >= 300 && status < 400) {
 			result.SubmissionOutcome = "unknown"
 			// guideFailure appends the unknown-submission boundary without
 			// replacing the actionable local transport diagnosis.
@@ -876,7 +896,6 @@ func executePreparedTask(output io.Writer, svc service, request taskRequest) err
 		return errors.New("submission failed")
 	}
 
-	taskID, state, reconciliationRequired, identityCode := parseKindTaskIdentity(request.Kind, response, true)
 	if identityCode != "" {
 		result := mergeFailure(taskReceipt(request, "", ""), taskIdentityFailure("submission", identityCode, status))
 		result.SubmissionOutcome = "unknown"
@@ -1611,6 +1630,10 @@ func (svc service) requestWithBearer(ctx context.Context, method, path string, b
 	if contentType != "" {
 		req.Header.Set("Content-Type", contentType)
 	}
+	if method == http.MethodPost && (path == "/v1/images/edits" || path == "/v1/images/generations") && svc.submissionID != "" {
+		req.Header.Set("X-Request-ID", svc.submissionID)
+		req.Header.Set("X-PureTokens-Submission-ID", svc.submissionID)
+	}
 	svc.support.beginRequest(method, path)
 	httpClient := fixedClient(svc.client)
 	if isLargeMediaUpload(req, contentType) {
@@ -1629,7 +1652,7 @@ func (svc service) requestWithBearer(ctx context.Context, method, path string, b
 	if readErr != nil || len(bodyBytes) > maxResponseBytes {
 		return nil, response.StatusCode, retryAfter(response), "", "", errAPIResponseUnreadable
 	}
-	if (path == evaluationPath || path == "/v1/embeddings" || path == "/v1/rerank" || strings.HasSuffix(path, "/artifacts") || strings.Contains(path, "/download-link?")) && response.StatusCode >= 200 && response.StatusCode < 300 {
+	if (strings.HasPrefix(path, imageSubmissionPath) || path == evaluationPath || path == "/v1/embeddings" || path == "/v1/rerank" || strings.HasSuffix(path, "/artifacts") || strings.Contains(path, "/download-link?")) && response.StatusCode >= 200 && response.StatusCode < 300 {
 		// Validate before sanitization can collapse duplicate object keys.
 		if _, err := strictEvaluationJSON(bodyBytes, maxResponseBytes); err != nil {
 			return nil, response.StatusCode, retryAfter(response), "", "", errAPIResponseUnreadable

@@ -55,10 +55,20 @@ func apiErrorAction(code string, status int) string {
 		return "Check this API key's permission for the requested endpoint or model; for model-permission rejections, run anonymous models --groups to look up the Pure Tokens Switch group, then either add that group in Switch (retaining existing groups) or add a model-scoped supplementary key in your local terminal via puretokens-api auth set --host <host> --name <profile> --models <model-list> (never paste keys into chat). Do not replace the connection or switch models automatically."
 	case "model_not_found":
 		return "Check the exact model ID and run anonymous models --groups to see which Pure Tokens Switch group lists it; then either add that group in Switch (retaining existing groups) or add a model-scoped supplementary key in your local terminal via puretokens-api auth set --host <host> --name <profile> --models <model-list> (never paste keys into chat). Choose an alternative model only with the user's agreement."
+	case "request_body_incomplete":
+		return "The upload was interrupted before task creation. Check the connection before a new submission."
+	case "submission_conflict":
+		return "Keep the original submission record. Do not automatically submit another task."
 	case "invalid_request", "invalid_request_error", "invalid_parameter", "unsupported_parameter", "unsupported_operation":
 		return "Check the selected model's declared fields, values and operation, then correct the request while preserving the user's intent. Use preflight only if a separate check is requested."
 	case "request_too_large":
 		return "The uploaded attachment exceeds the server size limit; no task was created. Compress or resize the image/video/audio file, or provide a public HTTPS URL instead."
+	case "invalid_image_header":
+		return "Check that the original image is complete and readable. Select a valid image before submitting again."
+	case "invalid_image_dimensions":
+		return "Check the reference image dimensions and reduce its pixel count before submitting again."
+	case "invalid_image_mask":
+		return "Use one valid local PNG mask with the original image. Do not supply a mask URL."
 	case "invalid_reference_media", "media_upload_ticket_error":
 		return "Check that the local media file uses a supported format and size limit, then try again or provide a public HTTPS URL. No task was created."
 	case "content_policy_violation", "content_moderation", "moderation_blocked":
@@ -119,6 +129,8 @@ func guideFailure(result receipt) receipt {
 	}
 	var boundary string
 	switch {
+	case result.SubmissionOutcome == "unknown" && result.SubmissionID != "":
+		boundary = "The original task is unconfirmed. Do not repeat the POST automatically or infer billing. On explicit continuation use resume with this record to look up the same submission."
 	case result.SubmissionOutcome == "unknown":
 		boundary = "Submission may have started. Do not repeat the POST automatically or infer billing; a new paid request requires explicit user agreement."
 	case result.TaskID != "" && result.ReconciliationRequired:

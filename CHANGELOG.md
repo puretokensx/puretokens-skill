@@ -4,6 +4,16 @@
 
 # Changelog
 
+## 2.5.0 - 2026-12-24
+
+- Added the offline `puretokens-api session-compress` helper. Host integrations can compact a full exported conversation only when its serialized snapshot exceeds 50 MiB, replacing repeated media/Base64, old tool output and sensitive fields with bounded references while retaining recent decisions and task identity. The original snapshot is preserved, and an output that remains oversized stops before any upstream request.
+
+- Added original-image review with a read-only input path, bounded findings, partial recovery and optional isolated host review. Delivery and creative approval remain separate.
+- Extended continuous image projects with lightweight references, pending records, explicit decision reversals and cross-session recovery without replaying full image history.
+- Recorded image submissions save an ID before upload. Compatible gateways can recover a lost receipt without a second generation POST. An inconclusive lookup leaves the outcome unknown.
+- Supported image, video and audio references prefer direct uploads. Large transfers have a separate upload budget, and interrupted conditional uploads can retry once.
+- For supported local GPT 2.6 edits, only originals use direct upload. The PNG mask travels inline, with multipart fallback before submission. Image header, pixel limit and mask errors now have separate guidance.
+
 ## 2.4.1 (unreleased)
 
 - Added local original-image review with a read-only input command, bounded findings, partial recovery and an optional isolated host reviewer. No additional generation requests or client settings are required.

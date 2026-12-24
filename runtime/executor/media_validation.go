@@ -114,45 +114,50 @@ func validMediaFile(path, contentType string) bool {
 		return stat.Size() == int64(binary.LittleEndian.Uint32(prefix[4:8]))+8 && validWebPChunks(f, 12, stat.Size(), false)
 	}
 	if contentType == "video/mp4" || contentType == "image/avif" {
-		var offset int64
-		hasMetadata, hasPayload := false, false
-		for offset < stat.Size() {
-			var header [16]byte
-			if _, err = f.ReadAt(header[:8], offset); err != nil {
-				return false
-			}
-			boxType := string(header[4:8])
-			if boxType == "moov" || boxType == "moof" || boxType == "meta" {
-				hasMetadata = true
-			}
-			if boxType == "mdat" {
-				hasPayload = true
-			}
-			size := int64(binary.BigEndian.Uint32(header[:4]))
-			minSize := int64(8)
-			if size == 1 {
-				if _, err = f.ReadAt(header[8:], offset+8); err != nil {
-					return false
-				}
-				raw := binary.BigEndian.Uint64(header[8:])
-				if raw > uint64(stat.Size()) {
-					return false
-				}
-				size = int64(raw)
-				minSize = 16
-			}
-			if size == 0 {
-				return stat.Size()-offset > 8 && hasMetadata && (hasPayload || contentType == "image/avif")
-			}
-			if size < minSize || size > stat.Size()-offset {
-				return false
-			}
-			offset += size
-		}
-		return hasMetadata && (hasPayload || contentType == "image/avif")
+		return validISOContainer(f, stat.Size(), contentType == "image/avif")
 	}
 	_, err = f.Seek(0, io.SeekStart)
 	return err == nil
+}
+
+func validISOContainer(f io.ReaderAt, length int64, avif bool) bool {
+	var err error
+	var offset int64
+	hasMetadata, hasPayload := false, false
+	for offset < length {
+		var header [16]byte
+		if _, err = f.ReadAt(header[:8], offset); err != nil {
+			return false
+		}
+		boxType := string(header[4:8])
+		if boxType == "moov" || boxType == "moof" || boxType == "meta" {
+			hasMetadata = true
+		}
+		if boxType == "mdat" {
+			hasPayload = true
+		}
+		size := int64(binary.BigEndian.Uint32(header[:4]))
+		minSize := int64(8)
+		if size == 1 {
+			if _, err = f.ReadAt(header[8:], offset+8); err != nil {
+				return false
+			}
+			raw := binary.BigEndian.Uint64(header[8:])
+			if raw > uint64(length) {
+				return false
+			}
+			size = int64(raw)
+			minSize = 16
+		}
+		if size == 0 {
+			return length-offset > 8 && hasMetadata && (hasPayload || avif)
+		}
+		if size < minSize || size > length-offset {
+			return false
+		}
+		offset += size
+	}
+	return hasMetadata && (hasPayload || avif)
 }
 
 // DecodeConfig bounds allocation before the standard decoder verifies the

@@ -334,6 +334,9 @@ func prepareProfileRequest(request *taskRequest, svc service) error {
 			return errors.New("The model operation has no supported fixed API path.")
 		}
 		request.route = operation.Request.Path
+		if request.Kind == "video" && (opName == "reference_video" || opName == "reference_audio") {
+			request.referenceSchema = &profile.Parameters
+		}
 		if operation.Request.ContentType == "multipart/form-data" && len(request.Attachments) == 0 {
 			return errors.New("This operation requires a current local attachment. For a public URL use the declared generation reference field instead.")
 		}

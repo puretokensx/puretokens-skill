@@ -9,7 +9,6 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
-	"net/http"
 	"os"
 )
 
@@ -41,40 +40,21 @@ func typedImageRequestBody(r taskRequest) (string, string, io.Reader, error) {
 	}
 	total := 0
 	for i, file := range files {
-		path := r.Attachments[i].Path
-		current, err := os.Lstat(path)
-		if err != nil || !sameAttachment(file.info, current) {
-			return "", "", nil, invalid
-		}
-		if _, err := os.Lstat(path + ".incomplete"); !os.IsNotExist(err) {
-			return "", "", nil, invalid
-		}
 		field := r.Attachments[i].Field
 		if (!contains([]string{"images", "first_frame_image", "last_frame_image", "reference_images"}, field) && !(masked && field == "mask")) || r.Parameters[field] != nil {
 			return "", "", nil, invalid
 		}
-		// Bound allocation before reading. The cap covers the entire encoded body.
-		if file.info.Size() > 14<<20 || total+base64.StdEncoding.EncodedLen(int(file.info.Size()))+64 > 20<<20 {
+		raw, ok := typedRasterSnapshot(file, r.Attachments[i].Path, total)
+		if masked && (!ok || file.mimeType != "image/png") {
+			return "", "", nil, errLocalMask
+		}
+		if !ok {
 			return "", "", nil, invalid
 		}
-		var raw bytes.Buffer
-		if file.copyTo(&raw) != nil {
-			return "", "", nil, invalid
-		}
-		mime := http.DetectContentType(raw.Bytes())
-		if !validRasterSnapshot(raw.Bytes(), mime) || (masked && mime != "image/png") {
-			return "", "", nil, invalid
-		}
-		value := "data:" + mime + ";base64," + base64.StdEncoding.EncodeToString(raw.Bytes())
+		value := "data:" + file.mimeType + ";base64," + base64.StdEncoding.EncodeToString(raw)
 		total += len(value)
-		if field == "images" || field == "reference_images" {
-			a, _ := payload[field].([]string)
-			payload[field] = append(a, value)
-		} else {
-			if payload[field] != nil {
-				return "", "", nil, invalid
-			}
-			payload[field] = value
+		if !addTypedReference(payload, field, value) {
+			return "", "", nil, invalid
 		}
 	}
 	data, err := json.Marshal(payload)
@@ -82,6 +62,40 @@ func typedImageRequestBody(r taskRequest) (string, string, io.Reader, error) {
 		return "", "", nil, invalid
 	}
 	return endpointFor(r), "application/json", bytes.NewReader(data), nil
+}
+
+// Use the same JSON shape for the inline body and its pre-upload size check.
+func addTypedReference(payload map[string]any, field, value string) bool {
+	if field == "images" || field == "reference_images" {
+		values, _ := payload[field].([]string)
+		payload[field] = append(values, value)
+	} else {
+		if payload[field] != nil {
+			return false
+		}
+		payload[field] = value
+	}
+	return true
+}
+
+// Direct and inline submission must validate identical original bytes. Keep
+// the inline size budget even when tickets are available.
+func typedRasterSnapshot(file openAttachment, path string, encodedSoFar int) ([]byte, bool) {
+	current, err := os.Lstat(path)
+	if err != nil || !sameAttachment(file.info, current) {
+		return nil, false
+	}
+	if _, err := os.Lstat(path + ".incomplete"); !os.IsNotExist(err) {
+		return nil, false
+	}
+	if file.info.Size() > 14<<20 || encodedSoFar+base64.StdEncoding.EncodedLen(int(file.info.Size()))+64 > 20<<20 {
+		return nil, false
+	}
+	var raw bytes.Buffer
+	if file.copyTo(&raw) != nil || !validRasterSnapshot(raw.Bytes(), file.mimeType) {
+		return nil, false
+	}
+	return raw.Bytes(), true
 }
 
 // Validate the immutable bytes that will be sent, not a reopened file path.

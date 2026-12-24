@@ -21,6 +21,7 @@ type reviewedMediaPolicy struct {
 	UnsupportedParametersByOperation map[string][]string `json:"unsupportedParametersByOperation"`
 	UnsupportedInputs                []string            `json:"unsupportedInputs"`
 	UnsupportedTransports            []string            `json:"unsupportedTransports"`
+	PreferDirectImageUpload          bool                `json:"preferDirectImageUpload"`
 	LocalFileEncoding                string              `json:"localFileEncoding"`
 	LocalMaskEncoding                string              `json:"localMaskEncoding"`
 	SVGOutput                        bool                `json:"svgOutput"`

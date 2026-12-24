@@ -182,6 +182,7 @@
     "untransportableNativeReferenceMustNeverBeConvertedToTextPrompt": true,
     "currentRequestScopeOnly": true,
     "executorEncodesReviewedLocalRasterInputsInMemory": true,
+    "allLocalImageEditMask": "reviewed_gpt_2_6_originals_only_direct_upload_local_png_mask_inline_multipart_fallback_before_single_submit",
     "reviewedLocalMask": "exact_gpt_2_6_masked_image_edit_one_local_png_mask_plus_1_to_10_https_originals_14_MiB_file_20_MiB_json_body",
     "fallback": "If the executor cannot receive the current explicit attachment through declared multipart or exact-model local_file_data_url JSON, stop before submission. Preserve field roles and original bytes; never invent a URL, rehost or convert media to text.",
     "publicUrlRequiresInstalledOrOnDemandProfilePropertyAndTransport": true
@@ -214,6 +215,16 @@
   },
   "asyncTaskHandling": {
     "providerProtocolOwner": "gateway",
+    "recordedImageSubmission": {
+      "persistBeforeUpload": "submission_id",
+      "headers": ["X-PureTokens-Submission-ID", "X-Request-ID"],
+      "lookup": "GET https://api.puretokensx.com/v1/images/submissions/{submission_id}",
+      "automaticLookupLimit": 1,
+      "lookupTimeoutSeconds": 10,
+      "unconfirmed": "preserve_unknown_never_repeat_post",
+      "uploadRequestSeconds": 720,
+      "uploadResponseHeaderSeconds": 120
+    },
     "publicImageContract": "submit_once_receive_durable_task_id_then_read_same_task_status_and_protected_content",
     "asyncFlagMeaning": "product_task_compatibility_not_supplier_async_capability",
     "neverSendInternalWorkspaceDeliveryHeaders": true,
@@ -340,8 +351,7 @@
   },
   "unimplementedServerDependencies": {
     "exactQuote": "No authoritative media price quote endpoint is implemented by this repository.",
-    "idempotentSubmit": "No server idempotency guarantee is implemented; unknown submissions must not be repeated automatically.",
-    "unknownTaskLookup": "No task discovery exists for submissions that returned no task ID.",
+    "nonImageSubmissions": "No idempotency or unknown-task lookup is assumed for non-image submissions or legacy records.",
     "modelRetirement": "No authoritative retirement date/status/replacement contract is consumed. Web/gateway must define authenticated catalog semantics before Skill adaptation; input_schema.lifecycle describes task polling, not model retirement. Never infer retirement from a missing catalog entry."
   },
   "evaluation": {

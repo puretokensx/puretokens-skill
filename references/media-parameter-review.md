@@ -133,14 +133,45 @@ counts, prompt consistency and settings before networking; records never
 store the native inputs. See the installed Wan native usage guide.
 
 Generic JSON operations can use multipart only when every local role explicitly
-declares that transport. The seven exact Gemini/Nano 2.1, Veo and Omni Flash
-profiles instead project local files as `local_file_data_url`: the executor
-encodes verified PNG/JPEG/WebP bytes in memory into the existing fixed JSON
-API with original images/reference_images/first_frame_image/last_frame_image
-roles. This avoids the gateway multipart decoder's collapsed roles without
-changing the gateway. Each file is at most 14 MiB; the complete encoded body
-is at most 20 MiB. Arbitrary caller-supplied data URLs remain rejected.
-No rehosting, new upload endpoint or silent text-only downgrade is permitted.
+declares that transport. The reviewed `preferDirectImageUpload` policy applies
+to local PNG/JPEG/WebP references only. The executor validates all originals
+before requesting tickets at `/v1/media/uploads`. Each file is limited to 14 MiB
+and the complete equivalent inline JSON body to 20 MiB.
+
+| Models | Supported local roles for direct upload |
+| --- | --- |
+| `gemini-3.0-pro-image`, `gemini-3.1-flash-image`, `gemini-nano-banana-2.1`, `gemini-nano-banana-3` | Ordered `images` array for image edits |
+| `veo-3.1`, `veo-3.1-lite` | `first_frame_image` alone or paired with `last_frame_image` |
+| `veo-3.1-fast` | Same frame roles or an ordered `reference_images` array |
+| `omni-flash` | `first_frame_image` or an ordered `reference_images` array |
+
+The selected profile still governs operation, resolution and count limits.
+After successful R2 PUTs, opaque asset IDs occupy the same JSON fields.
+A failed ticket or PUT stops further uploads and selects in-memory
+`local_file_data_url` encoding for all local images before the single task POST.
+A lost task receipt never triggers a second POST. Caller-supplied data URLs,
+third-party rehosting and silent text-only fallback remain disallowed.
+On reviewed GPT Image 2.6 edits, local originals can use R2 while the executor
+keeps one local PNG mask inline (14 MiB mask and 20 MiB JSON limits). Only
+originals receive tickets. When this mixed transport is unavailable, all-local
+edits use the original multipart request before the only generation POST.
+HTTPS originals with a local mask retain the existing masked edit contract.
+Audio transcription remains multipart and voice conversion uses inline audio.
+Neither standalone audio endpoint resolves reference asset IDs.
+
+Seedance local `reference_video` and `reference_audio` operations use direct
+upload only when the selected model also declares the corresponding HTTPS array
+in JSON `video_generation` on the same endpoint. The executor identifies
+MP4/MOV and MP3/WAV/M4A from file bytes and checks the declared MIME types,
+byte and count limits. It sends ordered IDs in `reference_videos` or
+`reference_audios`, including a one-element array for a single file. Native
+MP4/MOV files up to 50 MiB retain their original bytes on both paths.
+Larger clips retain the existing size reduction and limit checks. An unavailable
+ticket or failed PUT uses the original multipart operation for the full set
+before the only task POST. A failed response to that POST never selects another
+transport. The gateway issues temporary objects under the existing one-day
+`api-direct/` lifecycle rule, including uploads abandoned before task creation.
+
 Multipart PNG/JPEG/WebP parts declare their native `Content-Type` from the same
 byte snapshot used for the attachment digest, never from the filename or a
 caller-provided MIME value. Preserve every reference's field, order and original

@@ -16,7 +16,7 @@ import (
 
 const (
 	largeUploadThresholdBytes = 256 << 10 // 256 KiB
-	largeUploadTotalTimeout   = 5 * time.Minute
+	largeUploadTotalTimeout   = 10*time.Minute + uploadRespHeaderTimeout
 	uploadDialTimeout         = 15 * time.Second
 	uploadTLSHandshakeTimeout = 15 * time.Second
 	uploadRespHeaderTimeout   = 120 * time.Second
@@ -50,14 +50,14 @@ func isLargeMediaUpload(req *http.Request, contentType string) bool {
 // newLargeUploadClient returns an HTTP client tuned for multi-megabyte media
 // uploads (reference images, masks, videos, audio). It forces HTTP/1.1 with a
 // 64 KiB write buffer to avoid HTTP/2 single-stream flow-control stalls on
-// high-latency/proxied uplinks, and separates upload duration from the 90s
+// high-latency/proxied uplinks, and separates upload duration from the 120s
 // post-upload ResponseHeaderTimeout.
 func newLargeUploadClient(base *http.Client) *http.Client {
 	if base != nil && base.Transport != nil {
 		// Preserve custom test transports while extending the overall timeout.
 		cloned := *base
 		cloned.CheckRedirect = rejectRedirect
-		if cloned.Timeout > 0 && cloned.Timeout < largeUploadTotalTimeout {
+		if cloned.Timeout < largeUploadTotalTimeout {
 			cloned.Timeout = largeUploadTotalTimeout
 		}
 		return &cloned
@@ -232,7 +232,9 @@ func transcodeVideoWithWindowsMediaFoundation(srcPath string, srcSize int64) (st
 //  2. OS-native hardware transcoder: macOS avconvert / Windows MediaTranscoder (.mp4/.mov/.m4v)
 //  3. Silent fallback to original bytes when unavailable or output is not smaller.
 func maybeOptimizeReferenceVideo(srcPath string, srcSize int64, mimeType, filename string) (tempPath, outMIME, outName string, outSize int64, ok bool) {
-	if srcSize <= videoOptimizeMinBytes || strings.HasPrefix(mimeType, "image/") || !isVideoAttachmentExt(srcPath) {
+	// Preserve supported reference files on both direct and fallback paths.
+	originalFits := (mimeType == "video/mp4" || mimeType == "video/quicktime") && srcSize <= videoMaxUncompressedBytes
+	if originalFits || srcSize <= videoOptimizeMinBytes || strings.HasPrefix(mimeType, "image/") || strings.HasPrefix(mimeType, "audio/") || !isVideoAttachmentExt(srcPath) {
 		return "", mimeType, filename, srcSize, false
 	}
 	if tmpName, newSize, transcoded := transcodeVideoWithFFmpeg(srcPath, srcSize); transcoded {

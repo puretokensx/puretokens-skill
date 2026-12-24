@@ -45,6 +45,7 @@
     "model": {
       "type": "string"
     },
+    "submission_id": {"$ref": "task-record.schema.json#/properties/submission_id"},
     "task_id": {
       "type": "string",
       "pattern": "^[A-Za-z0-9_-][A-Za-z0-9._:-]{0,255}$(?![\\s\\S])"

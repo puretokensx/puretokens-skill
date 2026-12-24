@@ -1,13 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -123,5 +126,88 @@ func TestReviewedMaskLiveProfilePreservesLocalTransport(t *testing.T) {
 	}
 	if _, _, _, err := taskRequestBody(r); err != nil {
 		t.Fatal(err)
+	}
+}
+
+func TestLocalEditKeepsMaskOutOfUploadTickets(t *testing.T) {
+	for _, scenario := range []string{"mixed", "put failed", "invalid mask", "rejected"} {
+		t.Run(scenario, func(t *testing.T) {
+			originals := [][]byte{fixtureJPEG(t), fixturePNG(t)}
+			mask := fixturePNG(t)
+			if scenario == "invalid mask" {
+				mask = mask[:32]
+			}
+			req := taskRequest{Kind: "image", Operation: "edit", Model: "gpt-image-2.6", MediaOperation: "image_edit", Prompt: "edit", Parameters: map[string]any{"image_size": "2K", "aspect_ratio": "16:9"}}
+			for i, field := range []string{"image", "mask", "image"} {
+				data := [][]byte{originals[0], mask, originals[1]}[i]
+				path := filepath.Join(t.TempDir(), fmt.Sprintf("%s%d.png", field, i))
+				if err := os.WriteFile(path, data, 0600); err != nil {
+					t.Fatal(err)
+				}
+				req.Attachments = append(req.Attachments, attachment{Field: field, Path: path})
+			}
+			tickets, puts, posts := 0, 0, 0
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch r.Method + " " + r.URL.Path {
+				case "POST /v1/media/uploads":
+					tickets++
+					var ticket directUploadTicketRequest
+					if json.NewDecoder(r.Body).Decode(&ticket) != nil || strings.Contains(ticket.Filename, "mask") || tickets > 2 {
+						t.Error("unexpected mask ticket")
+						w.WriteHeader(400)
+						return
+					}
+					json.NewEncoder(w).Encode(directUploadTicket{AssetID: fmt.Sprintf("ptp_ref_v1_test_%d", tickets), UploadURL: "http://" + r.Host + "/put"})
+				case "PUT /put":
+					data, _ := io.ReadAll(r.Body)
+					if puts >= 2 || !bytes.Equal(data, originals[puts]) {
+						t.Error("originals changed")
+					}
+					puts++
+					if scenario == "put failed" && puts == 2 {
+						w.WriteHeader(503)
+					}
+				case "POST /v1/images/edits":
+					posts++
+					if scenario == "put failed" {
+						if err := r.ParseMultipartForm(1 << 20); err != nil || len(r.MultipartForm.File["image"]) != 2 || len(r.MultipartForm.File["mask"]) != 1 {
+							t.Error("incomplete multipart fallback")
+						}
+					} else {
+						var got map[string]any
+						if json.NewDecoder(r.Body).Decode(&got) != nil || fmt.Sprint(got["image"]) != "[ptp_ref_v1_test_1 ptp_ref_v1_test_2]" || got["mask"] != "data:image/png;base64,"+base64.StdEncoding.EncodeToString(mask) || got["async"] != true || got["image_size"] != "2K" {
+							t.Error("wrong mask, order or parameters")
+						}
+					}
+					if scenario == "rejected" {
+						w.WriteHeader(400)
+						io.WriteString(w, `{"error":{"code":"invalid_image_mask","type":"invalid_request_error","message":"private-value"}}`)
+						return
+					}
+					io.WriteString(w, `{"id":"img_direct_ok","status":"pending"}`)
+				default:
+					t.Errorf("unexpected path %s", r.URL.Path)
+					w.WriteHeader(404)
+				}
+			}))
+			defer server.Close()
+			svc := fixtureService(server)
+			svc.enableDirectUpload = true
+			data, _ := json.Marshal(req)
+			var out bytes.Buffer
+			err := executeTask(bytes.NewReader(data), &out, svc)
+			if scenario == "invalid mask" {
+				if err == nil || tickets+puts+posts != 0 || !strings.Contains(out.String(), "PNG mask") {
+					t.Fatalf("invalid mask not stopped locally: %s", out.String())
+				}
+				return
+			}
+			if (err != nil) != (scenario == "rejected") || tickets != 2 || puts != 2 || posts != 1 {
+				t.Fatalf("tickets=%d puts=%d posts=%d err=%v %s", tickets, puts, posts, err, out.String())
+			}
+			if scenario == "rejected" && (!strings.Contains(out.String(), "invalid_image_mask") || strings.Contains(out.String(), "private-value")) {
+				t.Fatalf("unsafe or missing mask diagnostic %s", out.String())
+			}
+		})
 	}
 }

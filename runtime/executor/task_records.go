@@ -20,6 +20,7 @@ const taskRecordFormat = "puretokens-task-v1"
 // An explicit user artifact, never a hidden task database. Keep only the
 // metadata needed to continue or deliver an existing task.
 type taskRecord struct {
+	SubmissionID           string                `json:"submission_id,omitempty"`
 	Format                 string                `json:"format"`
 	Kind                   string                `json:"kind"`
 	TaskID                 string                `json:"task_id,omitempty"`
@@ -134,6 +135,9 @@ func (writer *recordReceiptWriter) writeReceipt(result receipt) {
 		}
 	}
 	result.RecordPath = writer.path
+	if record.TaskID == "" && record.SubmissionOutcome == "unknown" {
+		result.SubmissionID = record.SubmissionID
+	}
 	result.DeliveredIndexes = record.Delivered
 	if len(record.DeliveryMethods) > 0 {
 		result.DeliveryMethods = record.DeliveryMethods
@@ -258,6 +262,9 @@ func loadTaskRecord(path string) (taskRecord, error) {
 	}
 	if !validTaskFailure(record.LastFailure, record.Status) {
 		return record, errors.New("record has invalid failure evidence")
+	}
+	if record.SubmissionID != "" && (record.Kind != "image" || !canonicalRequestID.MatchString(record.SubmissionID)) {
+		return record, errors.New("record has invalid submission identity")
 	}
 	if record.ConnectionID != "" && !desktopProfileID.MatchString(record.ConnectionID) {
 		return record, errors.New("record has invalid connection identity")
@@ -438,6 +445,10 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 			return err
 		}
 		record = recordFromRequest(request)
+		if request.Kind == "image" {
+			record.SubmissionID = newSubmissionID()
+			svc.submissionID = record.SubmissionID
+		}
 		record.ConnectionID = svc.connectionID
 		record.AuthProfile = svc.authProfile
 		record.SubmissionOutcome = "unknown"
@@ -457,9 +468,37 @@ func executeRecordedTask(command, path string, request taskRequest, index int, o
 			request.OutputDir = outputDir
 		}
 		record.OutputDir = request.OutputDir
+		if record.canLookupSubmission(command) && !svc.localRecoveryOnly {
+			if record.ConnectionID != svc.connectionID || record.AuthProfile != svc.authProfile {
+				return rejectChangedTaskConnection(output, request)
+			}
+			if id := svc.lookupImageSubmission(record.SubmissionID, record.Model); id != "" {
+				record.TaskID, record.Status, record.SubmissionOutcome = id, "pending", "accepted"
+				request = record.request()
+				request.Index = index
+				if validateTaskRequest(request) != nil {
+					writeReceipt(output, validationFailure("Invalid task record metadata. Preserve the original record and do not resubmit."))
+					return errors.New("invalid recovered task metadata")
+				}
+				if err := saveTaskRecord(path, record, false); err != nil {
+					result := mergeFailure(taskReceipt(request, id, "pending"), validationFailure("Could not save recovered task ID. Do not resubmit."))
+					result.LocalErrorCode = "task_record_write_failed"
+					writeReceipt(output, result)
+					return err
+				}
+			}
+		}
 		if !validTaskID(request.TaskID) {
 			result := mergeFailure(taskReceipt(request, "", record.Status), validationFailure("This record has no confirmed task ID. Its submission cannot be safely resumed."))
+			if record.canLookupSubmission(command) && !svc.localRecoveryOnly {
+				result.FailurePhase = "submission"
+				result.ErrorMessage = "The lookup did not confirm the original task. It may still be processing."
+			}
 			result.SubmissionOutcome = record.SubmissionOutcome
+			result.RecordPath = path
+			if record.SubmissionOutcome == "unknown" {
+				result.SubmissionID = record.SubmissionID
+			}
 			result.NextAction = "Check the original receipt or service task history. Do not automatically submit a replacement."
 			writeReceipt(output, result)
 			return errors.New("task record has no id")

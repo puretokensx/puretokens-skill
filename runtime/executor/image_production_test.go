@@ -84,6 +84,10 @@ func productionServer(t *testing.T) *productionFixture {
 			return
 		}
 		m.gets++
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, imageSubmissionPath) && canonicalRequestID.MatchString(strings.TrimPrefix(r.URL.Path, imageSubmissionPath)) {
+			w.WriteHeader(404)
+			return
+		}
 		if strings.HasSuffix(r.URL.Path, "/content") {
 			w.Header().Set("Content-Type", "image/png")
 			w.Write(png)

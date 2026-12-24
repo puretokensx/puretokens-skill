@@ -11,8 +11,9 @@ description: 用户询问 Pure Tokens 是什么、有什么用、怎么开始、
 
 只响应主动的安装、升级、检查或帮助请求；普通媒体生成不自动更新、初始化或诊断。按意图单选入口（不串跑）：
 1. **介绍／入门／用法**：只读 `references/usage-guide.md` 简答结束（零命令、零联网；静态介绍不承诺最新模型／分组／价格／权限）。
-2. **核验公开身份**：运行一次 `connection --host <host>`；**检查当前连接／认证**：运行一次 `init`（不先跑 `connection` 再重复 `init`）；**检查文件／事务**：`install-inspect`；**排查加载位置**：`doctor`。
-3. **安装或更新**：已安装本版用同级 `../.puretokens-executor/puretokens-skill-fetch.sh`（Windows `.ps1`）；首次安装按 `references/release-download.md` 从官方匿名 Releases API 下载稳定 fetch，校验 size 与 SHA-256 digest 后带 `--release-metadata`／`-ReleaseMetadata` 执行一次。不下载在线 README 或 `raw.githubusercontent.com`，不委托通用 installer／CUA／浏览器，不创建 probe／shim 补丁。
+2. **会话包体积优化**：当宿主能导出并替换当前会话快照时，按 `references/session-compression.md` 调用本地 `puretokens-api session-compress`。默认仅在完整快照超过 50 MiB 时压缩。宿主没有快照替换接口时，说明能力边界，不声称已经改写完整聊天历史。
+3. **核验公开身份**：运行一次 `connection --host <host>`；**检查当前连接／认证**：运行一次 `init`（不先跑 `connection` 再重复 `init`）；**检查文件／事务**：`install-inspect`；**排查加载位置**：`doctor`。
+4. **安装或更新**：已安装本版用同级 `../.puretokens-executor/puretokens-skill-fetch.sh`（Windows `.ps1`）；首次安装按 `references/release-download.md` 从官方匿名 Releases API 下载稳定 fetch，校验 size 与 SHA-256 digest 后带 `--release-metadata`／`-ReleaseMetadata` 执行一次。不下载在线 README 或 `raw.githubusercontent.com`，不委托通用 installer／CUA／浏览器，不创建 probe／shim 补丁。
 
 ## 检查、安装和更新
 

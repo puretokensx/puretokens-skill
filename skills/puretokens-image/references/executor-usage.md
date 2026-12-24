@@ -68,8 +68,10 @@ Public originals plus one local PNG mask, only for the reviewed GPT 2.6 family:
 
 Use the user's actual public URL and local mask. The executor validates and
 encodes original PNG bytes in memory; never put a data URL in the request,
-rehost or fetch originals. All-local originals/masks retain their declared
-multipart `image_edit`. GIF is unavailable for base 2.6 edits; flare/sunburst
+rehost or fetch originals. For all-local edits use `image_edit` with local
+`image` and `mask` files. On reviewed GPT 2.6 models the executor can upload
+only the originals directly and encode one local PNG mask inline. It falls
+back to multipart before submission if direct upload is unavailable. GIF is unavailable for base 2.6 edits; flare/sunburst
 GIF output is limited to 1K. Preserve original GIF bytes and attach the GIF when
 preview is unavailable; attachment success does not prove animation playback.
 
@@ -83,7 +85,7 @@ preview is unavailable; attachment success does not prove animation playback.
 | Reconciliation required | Stop automatic waiting; an explicit recorded `resume` reads status once. |
 | Output conflict or missing proof | Preserve files and fetch the same index into another output directory. |
 | Explicit output format mismatch | Preserve the task and old files. Stop; only an explicit user request may retrieve that same index into a new directory. No conversion, model switch or POST. |
-| Submission unknown with no ID | Stop; records cannot discover the missing task and must not trigger another POST. |
+| Submission unknown with no ID | Stop. On explicit continuation use the same record and host to look up its submission ID. Never repeat the POST. |
 
 ## Continuation record
 
@@ -107,7 +109,7 @@ Use `--record <absolute-task-json>` in an explicit workspace/user location for v
 <executor> delivered --record <absolute-task-json> --index 0 --method <actual-tier>
 ```
 
-`status`, `wait` and `resume` accept an existing `--record` instead of `--request`; never combine both. `resume` uses only the recorded task: reconciliation requires one status read; a completed record without reconciliation verifies local delivery files; otherwise it performs a bounded wait. Call `delivered` only after the host actually hands off that downloaded file. Records and output files are explicit user artifacts, retained or cleaned according to the user's chosen location. A record cannot recover an unknown submission that returned no task ID.
+`status`, `wait` and `resume` accept an existing `--record` instead of `--request`; never combine both. `resume` uses only the recorded task: reconciliation requires one status read; a completed record without reconciliation verifies local delivery files; otherwise it performs a bounded wait. Call `delivered` only after the host actually hands off that downloaded file. Records and output files are explicit user artifacts, retained or cleaned according to the user's chosen location. New records save a random `submission_id` before uploading. After an ambiguous timeout, interruption, HTTP 408/5xx or a missing receipt ID, the executor may check the compatible gateway once using the same API key. A matching receipt restores the original task ID before polling. A failed lookup or HTTP 404 leaves acceptance and billing unknown. On explicit continuation use `resume --record` for one further lookup. Legacy records without a submission ID cannot recover this way.
 
 Across computers or operating systems, keep the original record unchanged and
 use the current explicitly selected host's own connection. Never copy credentials.

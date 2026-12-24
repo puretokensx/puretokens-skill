@@ -3,7 +3,9 @@ package main
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/url"
@@ -11,6 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 )
+
+var errLocalMask = errors.New("Use one valid local PNG mask up to 14 MiB. No task was submitted.")
 
 const directUploadTicketPath = "/v1/media/uploads"
 
@@ -65,7 +69,28 @@ func directUploadEligible(svc service, request taskRequest) bool {
 		return false
 	}
 	policy := reviewedMediaPolicies()[request.Model]
-	if policy.LocalFileEncoding == "data_url" || (request.MediaOperation == "masked_image_edit" && policy.LocalMaskEncoding == "data_url") {
+	if policy.LocalFileEncoding == "data_url" {
+		return policy.PreferDirectImageUpload && typedDirectUploadEligible(request)
+	}
+	// Only reviewed edits can mix uploaded originals with an inline mask.
+	masks, originals := 0, 0
+	for _, att := range request.Attachments {
+		switch normalizeDirectUploadField(att.Field) {
+		case "mask":
+			masks++
+		case "image":
+			originals++
+		}
+	}
+	if masks > 0 {
+		op, err := requestedMediaOperation(request)
+		return err == nil && request.Kind == "image" && request.Operation == "edit" &&
+			op == "image_edit" && endpointFor(request) == "/v1/images/edits" &&
+			policy.LocalMaskEncoding == "data_url" && masks == 1 && originals > 0 &&
+			originals+1 == len(request.Attachments) && request.Parameters["mask"] == nil &&
+			request.Parameters["image"] == nil && request.Parameters["images"] == nil && request.Parameters["image_urls"] == nil
+	}
+	if request.MediaOperation == "masked_image_edit" {
 		return false
 	}
 	switch endpointFor(request) {
@@ -74,6 +99,39 @@ func directUploadEligible(svc service, request taskRequest) bool {
 	default:
 		return false
 	}
+}
+
+// Profile validation has already checked which operations and reference counts
+// the exact model accepts. Restrict direct uploads to the reviewed JSON roles.
+func typedDirectUploadEligible(r taskRequest) bool {
+	op, err := requestedMediaOperation(r)
+	if err != nil {
+		return false
+	}
+	var roles []string
+	switch {
+	case r.Kind == "image" && r.Operation == "edit" && endpointFor(r) == "/v1/images/edits" && op == "image_edit":
+		roles = []string{"images"}
+	case r.Kind == "video" && r.Operation == "generate" && endpointFor(r) == "/v1/videos":
+		switch op {
+		case "image_to_video":
+			roles = []string{"first_frame_image"}
+		case "first_last_frame_video":
+			roles = []string{"first_frame_image", "last_frame_image"}
+		case "reference_image_video":
+			roles = []string{"reference_images"}
+		default:
+			return false
+		}
+	default:
+		return false
+	}
+	for _, att := range r.Attachments {
+		if !contains(roles, att.Field) || r.Parameters[att.Field] != nil {
+			return false
+		}
+	}
+	return true
 }
 
 func validDirectUploadURL(rawURL string, apiBaseURL string) bool {
@@ -108,12 +166,23 @@ func isPluralDirectUploadField(field string) bool {
 	}
 }
 
-// tryDirectUploadRequestBody attempts to upload all local attachments directly
+// Upload tickets may already have been issued. No task POST has started.
+func attachmentPreparationFailure(r taskRequest, err error) receipt {
+	message := "The current attachment could not be prepared. No task was submitted."
+	if errors.Is(err, errLocalMask) {
+		message = errLocalMask.Error()
+	}
+	result := mergeFailure(taskReceipt(r, "", ""), validationFailure(message))
+	result.SubmissionOutcome = "not_submitted"
+	return result
+}
+
+// tryDirectUploadRequestBody attempts to upload eligible originals directly
 // to Cloudflare R2 using POST /v1/media/uploads presigned PUT tickets, then
 // returns an application/json submission body containing opaque ptp_ref_v1_
 // asset IDs. When direct upload is unavailable, unsupported for a MIME type,
 // or rejected by the edge/network, it returns ok=false with err=nil so the
-// caller seamlessly falls back to multipart/form-data.
+// caller can use the original model encoding before the single task POST.
 func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRequest) (path, contentType string, body io.Reader, ok bool, err error) {
 	if !directUploadEligible(svc, request) {
 		return "", "", nil, false, nil
@@ -133,6 +202,9 @@ func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRe
 	}
 	defer cleanup()
 
+	typedImages := reviewedMediaPolicies()[request.Model].PreferDirectImageUpload
+	encodedSize := 0
+	var inlineMask string
 	for i, att := range request.Attachments {
 		partName := filepath.Base(att.Path)
 		partMIME := files[i].mimeType
@@ -141,14 +213,33 @@ func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRe
 		filePath := att.Path
 		isTemp := false
 
-		if strings.HasPrefix(partMIME, "image/") {
+		if normalizeDirectUploadField(att.Field) == "mask" {
+			if partMIME == "image/jpeg" || partMIME == "image/webp" || (partMIME == "image/png" && partSize > 14<<20) {
+				// Preserve the original multipart contract outside the JSON profile.
+				return "", "", nil, false, nil
+			}
+			raw, valid := typedRasterSnapshot(files[i], att.Path, 0)
+			if !valid || partMIME != "image/png" {
+				return "", "", nil, false, errLocalMask
+			}
+			inlineMask = "data:image/png;base64," + base64.StdEncoding.EncodeToString(raw)
+			continue
+		}
+		if typedImages {
+			var valid bool
+			memBytes, valid = typedRasterSnapshot(files[i], att.Path, encodedSize)
+			if !valid {
+				return "", "", nil, false, errors.New("invalid local image reference")
+			}
+			encodedSize += len("data:;base64,") + len(partMIME) + base64.StdEncoding.EncodedLen(len(memBytes))
+		} else if strings.HasPrefix(partMIME, "image/") {
 			var raw bytes.Buffer
 			if copyErr := files[i].copyTo(&raw); copyErr != nil {
 				return "", "", nil, false, copyErr
 			}
 			memBytes = raw.Bytes()
 			partSize = int64(len(memBytes))
-		} else if request.Kind == "video" && !strings.HasPrefix(partMIME, "image/") && isVideoAttachmentExt(att.Path) && partSize > videoOptimizeMinBytes {
+		} else if request.Kind == "video" && att.Field == "reference_videos" && partSize > videoOptimizeMinBytes {
 			if tmpPath, vidMIME, vidName, newSize, transcoded := maybeOptimizeReferenceVideo(att.Path, partSize, partMIME, partName); transcoded {
 				filePath = tmpPath
 				partMIME = vidMIME
@@ -162,7 +253,7 @@ func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRe
 		if !supported || partSize < 1 {
 			return "", "", nil, false, nil
 		}
-		prepared = append(prepared, preparedDirectAttachment{
+		item := preparedDirectAttachment{
 			field:    normalizeDirectUploadField(att.Field),
 			kind:     kind,
 			mimeType: partMIME,
@@ -171,12 +262,61 @@ func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRe
 			memBytes: memBytes,
 			filePath: filePath,
 			isTemp:   isTemp,
-		})
+		}
+		prepared = append(prepared, item)
+		if kind != "image" && request.Kind == "image" {
+			return "", "", nil, false, nil
+		}
+		if kind != "image" {
+			if !allowsDirectAV(request, item) {
+				return "", "", nil, false, nil
+			}
+			if !item.isTemp && !validDirectAV(files[i], att.Path) {
+				return "", "", nil, false, errors.New("invalid local media reference")
+			}
+		}
+	}
+
+	payload := map[string]any{"model": request.Model, "prompt": request.Prompt}
+	for key, value := range request.Parameters {
+		if key == "model" || key == "prompt" || key == "async" {
+			return "", "", nil, false, nil
+		}
+		payload[key] = value
+	}
+	if request.Kind == "image" {
+		payload["async"] = true
+	}
+	if inlineMask != "" {
+		payload["mask"] = inlineMask
+	}
+	if typedImages {
+		// Empty slots include all JSON delimiters. Base64 and MIME prefixes
+		// need no JSON escaping, so we can check the full size without encoding.
+		for _, item := range prepared {
+			if !addTypedReference(payload, item.field, "") {
+				return "", "", nil, false, errors.New("duplicate local image role")
+			}
+		}
+		envelope, err := json.Marshal(payload)
+		if err != nil || encodedSize+len(envelope) > 20<<20 {
+			return "", "", nil, false, errors.New("invalid local image request size")
+		}
 	}
 
 	fieldAssets := make(map[string][]string, len(prepared))
 	fieldOrder := make([]string, 0, len(prepared))
-	for _, item := range prepared {
+	for i, item := range prepared {
+		if item.kind != "image" && !item.isTemp {
+			// Hold only the current AV file in memory. Read from the pinned
+			// descriptor and recheck its digest before sending any bytes.
+			var snapshot bytes.Buffer
+			snapshot.Grow(int(item.byteSize))
+			if err := files[i].copyTo(&snapshot); err != nil {
+				return "", "", nil, false, err
+			}
+			item.memBytes = snapshot.Bytes()
+		}
 		ticket, ticketOK := requestDirectUploadTicket(ctx, svc, item)
 		if !ticketOK {
 			return "", "", nil, false, nil
@@ -190,16 +330,6 @@ func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRe
 		fieldAssets[item.field] = append(fieldAssets[item.field], ticket.AssetID)
 	}
 
-	payload := map[string]any{"model": request.Model, "prompt": request.Prompt}
-	for key, value := range request.Parameters {
-		if key == "model" || key == "prompt" || key == "async" {
-			return "", "", nil, false, nil
-		}
-		payload[key] = value
-	}
-	if request.Kind == "image" {
-		payload["async"] = true
-	}
 	for _, field := range fieldOrder {
 		ids := fieldAssets[field]
 		if isPluralDirectUploadField(field) || len(ids) > 1 {
@@ -209,7 +339,7 @@ func tryDirectUploadRequestBody(ctx context.Context, svc service, request taskRe
 		}
 	}
 	encoded, marshalErr := json.Marshal(payload)
-	if marshalErr != nil {
+	if marshalErr != nil || (inlineMask != "" && len(encoded) > 20<<20) {
 		return "", "", nil, false, nil
 	}
 	return endpointFor(request), "application/json", bytes.NewReader(encoded), true, nil
@@ -242,6 +372,9 @@ func requestDirectUploadTicket(ctx context.Context, svc service, item preparedDi
 	if !validDirectUploadURL(ticket.UploadURL, svc.baseURL) {
 		return directUploadTicket{}, false
 	}
+	if (ticket.Kind != "" && ticket.Kind != item.kind) || (ticket.MimeType != "" && ticket.MimeType != item.mimeType) {
+		return directUploadTicket{}, false
+	}
 	if ticket.ByteSize > 0 && ticket.ByteSize != item.byteSize {
 		return directUploadTicket{}, false
 	}
@@ -249,6 +382,16 @@ func requestDirectUploadTicket(ctx context.Context, svc service, item preparedDi
 }
 
 func putDirectUploadBytes(ctx context.Context, svc service, ticket directUploadTicket, item preparedDirectAttachment) bool {
+	// Reopen only this attachment after a transport interruption. Reuse the
+	// signed conditional PUT, never retry a generation or overwrite an object.
+	ok, interrupted := putDirectUploadOnce(ctx, svc, ticket, item)
+	if interrupted && ctx.Err() == nil && ticket.UploadHeaders["If-None-Match"] == "*" {
+		ok, _ = putDirectUploadOnce(ctx, svc, ticket, item)
+	}
+	return ok
+}
+
+func putDirectUploadOnce(ctx context.Context, svc service, ticket directUploadTicket, item preparedDirectAttachment) (bool, bool) {
 	var bodyReader io.Reader
 	var fileToClose *os.File
 	if item.memBytes != nil {
@@ -256,7 +399,7 @@ func putDirectUploadBytes(ctx context.Context, svc service, ticket directUploadT
 	} else {
 		f, err := os.Open(item.filePath)
 		if err != nil {
-			return false
+			return false, false
 		}
 		fileToClose = f
 		bodyReader = io.LimitReader(f, item.byteSize)
@@ -267,7 +410,7 @@ func putDirectUploadBytes(ctx context.Context, svc service, ticket directUploadT
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, ticket.UploadURL, bodyReader)
 	if err != nil {
-		return false
+		return false, false
 	}
 	req.ContentLength = item.byteSize
 	hasContentType := false
@@ -288,9 +431,9 @@ func putDirectUploadBytes(ctx context.Context, svc service, ticket directUploadT
 	client := newLargeUploadClient(svc.client)
 	resp, err := client.Do(req)
 	if err != nil {
-		return false
+		return false, resp == nil && isInterruptedTransfer(err)
 	}
 	defer resp.Body.Close()
 	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 64<<10))
-	return resp.StatusCode >= 200 && resp.StatusCode < 300
+	return resp.StatusCode >= 200 && resp.StatusCode < 300, false
 }

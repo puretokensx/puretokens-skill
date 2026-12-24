@@ -4,7 +4,6 @@ import (
 	"crypto/sha256"
 	"errors"
 	"io"
-	"net/http"
 	"os"
 )
 
@@ -70,11 +69,7 @@ func openAttachments(request taskRequest) (files []openAttachment, err error) {
 			return files, err
 		}
 		files[len(files)-1].info = info
-		files[len(files)-1].mimeType = "application/octet-stream"
-		switch detected := http.DetectContentType(prefix[:prefixSize]); detected {
-		case "image/png", "image/jpeg", "image/webp":
-			files[len(files)-1].mimeType = detected
-		}
+		files[len(files)-1].mimeType = referenceMIME(prefix[:prefixSize], request.Kind, attachment.Field)
 		copy(files[len(files)-1].digest[:], h.Sum(nil))
 		if attachment.hasSnapshotDigest && attachment.snapshotDigest != files[len(files)-1].digest {
 			return files, errors.New("attachment content changed after validation")

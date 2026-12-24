@@ -47,10 +47,14 @@ func TestSubmissionTransportDiagnostics(t *testing.T) {
 				var output bytes.Buffer
 				writer := &supportReceiptWriter{output: &output, command: "submit", host: "codex", timings: newCommandTimings()}
 				calls := 0
+				wantLookup := kind == "image" && (tc.name == "timeout" || tc.name == "reset" || tc.name == "closed")
+				var id string
 				svc := service{baseURL: apiOrigin, support: writer, client: &http.Client{Transport: pollingFixtureTransport(func(r *http.Request) (*http.Response, error) {
 					calls++
-					if r.Method != http.MethodPost {
-						t.Error("unexpected follow-up read")
+					if calls == 1 && r.Method == http.MethodPost {
+						id = r.Header.Get("X-PureTokens-Submission-ID")
+					} else if calls != 2 || !wantLookup || r.Method != http.MethodGet || !canonicalRequestID.MatchString(id) || r.URL.Path != imageSubmissionPath+id {
+						t.Error("unexpected request after submission")
 					}
 					return nil, &url.Error{Op: "Post", URL: "https://private-host/private-path", Err: tc.err}
 				})}}
@@ -63,7 +67,11 @@ func TestSubmissionTransportDiagnostics(t *testing.T) {
 				}
 				err := executeRecordedTask("submit", recordPath, request, 0, "", writer, svc)
 				got := decodeReceipt(t, &output)
-				if err == nil || calls != 1 || got.OK || got.TaskID != "" || got.SubmissionOutcome != "unknown" || got.NextStep != "await_user" {
+				expected := 1
+				if wantLookup {
+					expected++
+				}
+				if err == nil || calls != expected || got.OK || got.TaskID != "" || got.SubmissionOutcome != "unknown" || got.NextStep != "await_user" {
 					t.Fatalf("changed unknown-submission boundary: %+v calls=%d", got, calls)
 				}
 				if got.LocalErrorCode != tc.code || got.HTTPStatus != 0 || got.APIErrorCode != "" || got.ErrorMessage == "The Pure Tokens API request did not complete." {

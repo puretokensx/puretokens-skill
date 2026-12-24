@@ -171,6 +171,6 @@ Stable promotion also runs `node scripts/validate-host-acceptance.mjs --stable`:
 
 Acceptance classification must match the credential adapter state in `references/host-support.json`. Hosts without an adapter keep installation acceptance separate and mark API-dependent summaries and detailed cases `unavailable` with an explicit reason, not `pending` or `passed`. Credential fixtures never substitute for real-host evidence.
 
-Exact media quotes, server idempotency and discovery of unknown submissions are server-side dependencies not implemented here. Do not claim these guarantees from validation, local records or catalog data. Keep keys, cookies and user media out of source, fixtures and release artifacts.
+Recorded image recovery depends on a compatible gateway. Only a matching positive lookup can confirm acceptance. Never infer non-acceptance, exact prices or billing from local records or catalog data. Keep keys, cookies and user media out of source, fixtures and release artifacts.
 
 Build identity is recorded in `runtime/executor/build-proof.json` and embedded in each executable. `npm run validate` checks inputs and artifact identities; `npm run executor:verify` independently rebuilds and compares all six outputs. Current-platform Go tests also execute the packaged binary offline. These development checks add no user runtime dependency.

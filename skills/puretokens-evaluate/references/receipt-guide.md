@@ -48,6 +48,8 @@
 | 阶段／证据 | 说明与处理 |
 | --- | --- |
 | validation + not_submitted | 本次未提交；报告具体不支持的参数／附件条件，不推断此前没有任务 |
+| 图片提交超时且有 `submission_id` | 执行器可只读查单一次。仍未知时停止，保留记录，用户明确要求继续后用原记录 `resume`，不重复建单 |
+| HTTP 400 + `request_body_incomplete` | 本次请求体未收全，未进入建单阶段。检查上传连接，不自动重发 |
 | submission + unknown | 提交结果未确认，可能已处理；不自动再提交或承诺未扣费 |
 | submission + rejected | 本次请求被拒绝；按 next_action 处理，不擅自换模型或删参数 |
 | status 失败／对账 | 原任务保留，当前状态未确认；停止自动等待，不报生成失败或退款 |
