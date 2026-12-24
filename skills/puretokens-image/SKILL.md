@@ -22,7 +22,7 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑图片、
 
 ## 会话包体积
 
-当宿主提供当前会话快照导出与替换接口时，先按 `../puretokens-update/references/session-compression.md` 使用本地 `puretokens-api session-compress`。完整快照超过 50 MiB 才压缩，图片原件、任务记录、防重复提交和质检规则不因此改变。宿主没有替换接口时，不伪称已经压缩完整会话，只继续使用本 Skill 的轻量状态、原件路径和精简回执。
+平时只复用轻量状态、原件路径和精简回执。仅已接入[会话工具](../puretokens-update/references/session-compression.md)的宿主可在超过 50 MiB 时清理 JSON 格式空白。不得自行导出历史、替换图片或截断对话。
 
 ## 交付与停止
 

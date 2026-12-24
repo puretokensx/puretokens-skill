@@ -1,28 +1,13 @@
-# Session Payload Compression
+# Offline session JSON compaction
 
-`puretokens-api session-compress` is a local, offline helper for hosts that can export and replace a conversation snapshot. It does not read credentials, open a network connection, submit media, or modify the host's stored conversation by itself.
-
-## Automatic boundary
-
-- The default threshold is **50 MiB** (`50 * 1024 * 1024` bytes).
-- A snapshot at or below the threshold is copied byte-for-byte.
-- A snapshot above the threshold is semantically compacted before the host sends it upstream.
-- The compactor keeps the latest 32 message entries, message/task identifiers, roles, timestamps, current user decisions, and local asset paths when present.
-- Older messages are replaced by bounded metadata with a byte count and SHA-256. Repeated binary data, Base64/data URLs, screenshots, and large tool outputs become local asset or text references. Credentials, authorization headers, cookies, API keys, secrets, passwords, and Base URLs are removed.
-- The output is written atomically with mode `0600`. The original snapshot is never overwritten.
-- If the compact snapshot still exceeds the threshold, the command stops before any upstream request and returns `session_payload_still_too_large`. It never retries a paid task or assumes that a 413 means no billing.
-
-Example from a host integration:
+A host integration may supply an authorized, credential-free JSON snapshot before sending a request. The host must control the request body and check the receipt before using the output. The Skill cannot intercept traffic, read hidden chat history, shrink an in-flight request or make a rejected request safe to replay. Ordinary media work needs no snapshot.
 
 ```text
-puretokens-api session-compress \
-  --request /absolute/path/session.json \
-  --output /absolute/path/session.compact.json \
-  --delete-request
+puretokens-api session-compress --request /absolute/path/session.json --output /absolute/path/session.compact.json
 ```
 
-The command returns a small JSON report containing input/output bytes, whether compaction was applied, omitted message count, reference counts, and the output path. It never includes prompts, image bytes, credentials, or raw upstream responses.
-
-## Host capability boundary
-
-A Skill can optimize a host-provided snapshot and provide the compact file. It cannot rewrite a complete chat history that the host does not expose, and it cannot force a gateway to use a replacement file. Hosts must call this helper immediately before constructing the upstream request and use the returned compact snapshot for that request. Without a snapshot export and replacement hook, the Skill continues to reduce its own media inputs and tool receipts, but reports that whole-session compression is unavailable rather than claiming success.
+- Input is one UTF-8 JSON value from a regular file or stdin, up to 256 MiB. Use a private host-managed directory and a fresh output path. Never include connection settings or credentials. Recognized sensitive keys stop the operation. This check cannot identify arbitrary secrets in free text.
+- At or below 50 MiB the output is byte-identical. Above it, only insignificant JSON whitespace is removed. Strings, image bytes, number spelling, keys, order and complete tool exchanges survive. A successful receipt reports sizes and `compression_applied`. The mode for changed snapshots is `json_whitespace`.
+- A result still above the threshold returns `session_payload_still_too_large` without a replacement. Compact JSON containing Base64 often cannot shrink. The threshold is local and does not establish any provider limit.
+- Output is published without overwriting an existing file. The original is always retained, including when an older integration passes `--delete-request` to this command. The host manages its own temporary files. Never log a snapshot or feed it into chat.
+- The helper makes no network requests. A failure or HTTP 413 never authorizes automatic resubmission, degraded media or an invented history summary.

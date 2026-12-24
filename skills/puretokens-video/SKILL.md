@@ -38,6 +38,6 @@ description: 当前宿主使用 Pure Tokens 连接时，生成或编辑视频、
 ## 按需说明
 
 普通请求不读取按需说明；结果优先交付实际附件（无附件工具时给出已校验路径），失败只给一个有证据的下一步，不展示命令／整份 JSON。
-- Grok 编辑读 [编辑限制](references/grok-edit.md)；非默认组合与独立尾帧读 [新增参数](references/reviewed-video-usage.md)（仅精确 Super Vega Pro 的 `return_last_frame=true`，requested_count=1，索引 0 是视频、1 是尾帧，逐份交接）。
+- Grok 1.5、Muse 2.0 的帧与参考组合读 [视频输入限制](references/grok-edit.md)。其他非默认组合与独立尾帧读 [新增参数](references/reviewed-video-usage.md)（仅精确 Super Vega Pro 的 `return_last_frame=true`，requested_count=1，索引 0 是视频、1 是尾帧，逐份交接）。
 - 仅六个 `kling-video-*` 型号的 `media_operation=native_video` 读 [专用指南](references/kling-native-usage.md)。`kling-4.5-preview` 与 Seedance 2.6 的帧和参考规则见 [新增参数](references/reviewed-video-usage.md)。Wan 原生读 [专用指南](references/wan-native-usage.md)；多阶段读 [组合流程](references/workflows.md)。
 - 失败／费用读 [失败指南](references/failure-guide.md)；换模型读 [模型建议](references/model-alternatives.md)；分组读 [线上分组](references/model-groups.md)；宿主／异常／契约见 `../puretokens-update/references/desktop-hosts.md`、`references/behavior-scenarios.json`、`references/execution-contract.json`、`references/task-receipt.json`。

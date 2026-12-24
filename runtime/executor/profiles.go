@@ -64,7 +64,11 @@ func loadProfile(request taskRequest, svc service) (modelProfile, error) {
 				rawSchema := map[string]any{}
 				if rawBytes, err := json.Marshal(profile.Parameters); err == nil && json.Unmarshal(rawBytes, &rawSchema) == nil {
 					if projected, err := json.Marshal(reviewedMediaSchema(profile.ID, rawSchema)); err == nil {
-						_ = json.Unmarshal(projected, &profile.Parameters)
+						var narrowed parameterSchema
+						if err := json.Unmarshal(projected, &narrowed); err != nil {
+							return profile, err
+						}
+						profile.Parameters = narrowed
 					}
 				}
 			}
@@ -302,6 +306,15 @@ func prepareProfileRequest(request *taskRequest, svc service) error {
 	if err != nil {
 		return err
 	}
+	if request.Kind == "video" && reviewedMediaPolicies()[request.Model].MixedFrameReferences {
+		if strings.TrimSpace(request.Prompt) == "" && !reviewedVideoAllowsEmptyPrompt(*request) {
+			return errors.New("This model operation requires the user's prompt.")
+		}
+		if request.Operation == "generate" && opName == "" && len(request.Parameters) > 0 {
+			request.MediaOperation = "video_generation"
+			opName = request.MediaOperation
+		}
+	}
 	if err := validateReviewedMediaOperation(request.Model, opName, request.Parameters); err != nil {
 		return err
 	}
@@ -329,6 +342,10 @@ func prepareProfileRequest(request *taskRequest, svc service) error {
 		operation, exists = profile.Parameters.Operations[opName]
 		if !exists {
 			return errors.New("The selected model does not declare this media operation. Choose a declared operation before submitting.")
+		}
+		if reviewedMediaPolicies()[request.Model].MixedFrameReferences && strings.TrimSpace(request.Prompt) == "" &&
+			(contains(operation.Required, "prompt") || profile.Parameters.Properties["prompt"]["required"] == true) {
+			return errors.New("The selected operation requires a prompt.")
 		}
 		if operation.Request.Method != "POST" || !allowedMediaPath(request.Kind, operation.Request.Path) {
 			return errors.New("The model operation has no supported fixed API path.")

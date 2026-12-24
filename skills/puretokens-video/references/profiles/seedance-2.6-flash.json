@@ -2,8 +2,8 @@
   "$schema": "https://puretokensx.com/schemas/model-profile.schema.json",
   "schemaVersion": 1,
   "capability": "video",
-  "catalogUpdatedAt": "2026-12-19",
-  "catalogCapturedAt": "2026-12-19T10:50:44.002Z",
+  "catalogUpdatedAt": "2026-12-24",
+  "catalogCapturedAt": "2026-12-24T04:10:29.965Z",
   "id": "seedance-2.6-flash",
   "typicalDurationSeconds": 240,
   "parameterSchema": {

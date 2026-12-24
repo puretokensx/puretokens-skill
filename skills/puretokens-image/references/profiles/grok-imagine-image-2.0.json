@@ -2,8 +2,8 @@
   "$schema": "https://puretokensx.com/schemas/model-profile.schema.json",
   "schemaVersion": 1,
   "capability": "image",
-  "catalogUpdatedAt": "2026-12-19",
-  "catalogCapturedAt": "2026-12-19T10:50:44.002Z",
+  "catalogUpdatedAt": "2026-12-24",
+  "catalogCapturedAt": "2026-12-24T04:10:29.965Z",
   "id": "grok-imagine-image-2.0",
   "parameterSchema": {
     "properties": {
@@ -20,31 +20,25 @@
       "aspect_ratio": {
         "type": "string",
         "enum": [
-          "16:9"
+          "1:1",
+          "16:9",
+          "9:16",
+          "4:3",
+          "3:4"
         ],
-        "default": "16:9"
+        "default": "1:1"
       },
       "resolution": {
         "type": "string",
         "enum": [
           "1k",
-          "2k"
+          "2k",
+          "4k"
         ],
         "default": "1k"
       }
     },
     "operations": {
-      "image_generation": {
-        "request": {
-          "method": "POST",
-          "path": "/v1/images/generations",
-          "contentType": "application/json"
-        },
-        "requiredBodyFields": [
-          "model",
-          "prompt"
-        ]
-      },
       "image_edit": {
         "request": {
           "method": "POST",
@@ -61,13 +55,14 @@
             "field": "image",
             "required": true,
             "minItems": 1,
-            "maxItems": 1,
+            "maxItems": 14,
             "transports": [
               "https_url"
             ]
           }
         }
       }
-    }
+    },
+    "constraints": {}
   }
 }

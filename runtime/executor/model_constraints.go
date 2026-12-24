@@ -83,7 +83,7 @@ func validateModelConstraints(schema parameterSchema, operation string, paramete
 	}
 	present := func(key string) bool { return counts[key] > 0 || parameters[key] != nil }
 	referenceCount := func(key string) int {
-		if counts[key] > 0 {
+		if parameters[key] == nil {
 			return counts[key]
 		}
 		if _, ok := parameters[key].(string); ok {
@@ -282,6 +282,11 @@ func validateModelConstraints(schema parameterSchema, operation string, paramete
 					return errors.New("Required companion parameters must be supplied together as declared by the model.")
 				}
 			}
+		}
+	}
+	if present("last_frame_image") || operation == "last_frame_video" {
+		if allowed, ok := schema.Constraints["resolution_by_mode"]["last_frame"]; ok && effective("resolution") != nil && !hasValue(array(allowed), effective("resolution")) {
+			return errors.New("This resolution is unavailable with a last frame. Preserve the requested inputs and choose a supported resolution.")
 		}
 	}
 	mode := "text"

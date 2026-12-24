@@ -5,11 +5,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
 
-func runSessionCompressionTest(t *testing.T, request []byte, thresholdMB int, wantOutput bool) (sessionCompressionReport, []byte) {
+func runSessionCompressionTest(t *testing.T, request []byte, thresholdMB int) (sessionCompressionReport, []byte) {
 	t.Helper()
 	dir := t.TempDir()
 	inputPath := filepath.Join(dir, "session.json")
@@ -18,12 +19,9 @@ func runSessionCompressionTest(t *testing.T, request []byte, thresholdMB int, wa
 		t.Fatal(err)
 	}
 	var stdout bytes.Buffer
-	args := []string{"session-compress", "--request", inputPath, "--output", outputPath, "--threshold-mb", string(rune('0' + thresholdMB))}
-	// The test thresholds are single digit MiB values. Keep argument creation
-	// explicit so the command path is exercised exactly as a host would call it.
-	args[len(args)-1] = formatInt(thresholdMB)
+	args := []string{"session-compress", "--request", inputPath, "--output", outputPath, "--threshold-mb", strconv.Itoa(thresholdMB)}
 	err := run(args, nil, &stdout)
-	if wantOutput && err != nil {
+	if err != nil {
 		t.Fatalf("session compression failed: %v, receipt=%s", err, stdout.String())
 	}
 	var report sessionCompressionReport
@@ -34,23 +32,9 @@ func runSessionCompressionTest(t *testing.T, request []byte, thresholdMB int, wa
 	return report, body
 }
 
-func formatInt(value int) string {
-	if value == 0 {
-		return "0"
-	}
-	var out [20]byte
-	i := len(out)
-	for value > 0 {
-		i--
-		out[i] = byte('0' + value%10)
-		value /= 10
-	}
-	return string(out[i:])
-}
-
 func TestSessionCompressionCopiesPayloadUnderThreshold(t *testing.T) {
 	request := []byte(`{"messages":[{"role":"user","content":"keep exact bytes"}]}`)
-	report, body := runSessionCompressionTest(t, request, 1, true)
+	report, body := runSessionCompressionTest(t, request, 1)
 	if report.CompressionApplied || report.InputBytes != int64(len(request)) || string(body) != string(request) {
 		t.Fatalf("unexpected under-threshold result %+v body=%q", report, body)
 	}
@@ -63,104 +47,69 @@ func TestSessionCompressionLeaves49MiBSnapshotByteIdentical(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	report, body := runSessionCompressionTest(t, request, 50, true)
+	report, body := runSessionCompressionTest(t, request, 50)
 	if report.CompressionApplied || report.OutputBytes != int64(len(request)) || !bytes.Equal(body, request) {
 		t.Fatalf("49 MiB snapshot should remain byte-identical: %+v", report)
 	}
 }
 
-func TestSessionCompressionCompactsMediaHistoryAndRedactsSecrets(t *testing.T) {
-	blob := "data:image/png;base64," + strings.Repeat("A", 2<<20)
-	messages := make([]map[string]any, 0, 40)
-	for i := 0; i < 40; i++ {
-		messages = append(messages, map[string]any{
-			"id":      formatInt(i),
-			"role":    "tool",
-			"content": strings.Repeat("old tool output ", 80<<10),
-			"image":   blob,
-		})
+func TestSessionCompressionPreservesEveryToken(t *testing.T) {
+	const head = `{"messages":[{"role":"system","content":"keep  all\n\"rules\""},`
+	const tail = `{"role":"user","content":[{"type":"input_image","image_url":"data:image/png;base64,AA=="},{"type":"text","text":"保留  原文"}]}],"x":1e-30,"x":9007199254740993}`
+	compact := head + strings.Repeat(`{"role":"tool","content":"unchanged"},`, 40) + tail
+	raw := []byte(strings.Repeat(" ", 1<<20) + compact)
+	report, body := runSessionCompressionTest(t, raw, 1)
+	if !report.CompressionApplied || report.CompressionMode != "json_whitespace" || !report.OriginalPreserved || string(body) != compact {
+		t.Fatalf("session payload changed: %+v", report)
 	}
-	messages[len(messages)-1] = map[string]any{
-		"id":      "latest",
-		"role":    "user",
-		"content": "继续保持角色和场景一致，完成当前画面。",
+}
+
+func TestSessionCompressionStrictThreshold(t *testing.T) {
+	exact := []byte(strings.Repeat(" ", (1<<20)-2) + "{}")
+	report, body := runSessionCompressionTest(t, exact, 1)
+	if report.CompressionApplied || !bytes.Equal(body, exact) {
+		t.Fatal("threshold must be strictly exceeded")
 	}
-	payload, err := json.Marshal(map[string]any{
-		"messages": messages,
-		"api_key":  "do-not-persist",
-		"metadata": map[string]any{"authorization": "Bearer secret"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	report, body := runSessionCompressionTest(t, payload, 1, true)
-	if !report.CompressionApplied || report.BinaryReferences == 0 || report.MessagesOmitted == 0 || report.SensitiveFieldsRemoved == 0 {
-		t.Fatalf("expected compaction evidence, got %+v", report)
-	}
-	if len(body) >= 1<<20 {
-		t.Fatalf("compacted payload remains above test threshold: %d", len(body))
-	}
-	text := string(body)
-	for _, forbidden := range []string{"do-not-persist", "Bearer secret", "data:image/png;base64"} {
-		if strings.Contains(text, forbidden) {
-			t.Fatalf("sensitive or binary content leaked into compact snapshot: %s", forbidden)
+}
+
+func TestSessionCompressionNeverDeletesInputOrOverwritesOutput(t *testing.T) {
+	for _, tc := range []struct{ raw, code string }{
+		{`{"messages":[]}`, ""},
+		{`{"missing":`, "session_payload_invalid"},
+		{`{"a":[{"api\u005fkey":"private-value"}]}`, "session_sensitive_fields"},
+		{`{"messages":["` + strings.Repeat("x", 1<<20) + `"]}`, "session_payload_still_too_large"},
+		{`{"keep":"private-value"}`, "session_snapshot_write_failed"},
+	} {
+		input := writeFixture(t, "input.json", tc.raw)
+		dest := filepath.Join(t.TempDir(), "out.json")
+		if tc.code == "session_snapshot_write_failed" {
+			if err := os.WriteFile(dest, []byte("existing"), 0600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var out bytes.Buffer
+		err := run([]string{"session-compress", "--threshold-mb", "1", "--request", input, "--output", dest, "--delete-request"}, nil, &out)
+		var report sessionCompressionReport
+		if (err != nil) != (tc.code != "") || json.Unmarshal(out.Bytes(), &report) != nil || report.LocalErrorCode != tc.code || !report.OriginalPreserved || strings.Contains(out.String(), "private-value") {
+			t.Fatalf("unsafe receipt %s", out.String())
+		}
+		if data, e := os.ReadFile(input); e != nil || string(data) != tc.raw {
+			t.Fatal("source was altered")
+		}
+		data, e := os.ReadFile(dest)
+		switch tc.code {
+		case "":
+			if e != nil || string(data) != tc.raw {
+				t.Fatal("missing output")
+			}
+		case "session_snapshot_write_failed":
+			if e != nil || string(data) != "existing" {
+				t.Fatal("existing output altered")
+			}
+		default:
+			if !os.IsNotExist(e) {
+				t.Fatal("unexpected replacement")
+			}
 		}
 	}
-	if !strings.Contains(text, "继续保持角色和场景一致") {
-		t.Fatalf("latest user decision was not retained")
-	}
-}
-
-func TestSessionCompressionDeduplicatesBinaryReferences(t *testing.T) {
-	blob := "data:image/png;base64," + strings.Repeat("B", 8192)
-	payload, _ := json.Marshal(map[string]any{"messages": []any{
-		map[string]any{"role": "user", "content": map[string]any{"image": blob}},
-		map[string]any{"role": "assistant", "content": map[string]any{"image": blob}},
-	}})
-	var c sessionCompactor
-	c.seen = make(map[string]struct{})
-	value := decodeJSONForSessionTest(t, payload)
-	compact := compactSessionValue(value, "", "", &c)
-	if c.binaryReferences != 1 || c.duplicateReferences != 1 {
-		t.Fatalf("unexpected reference counts: %+v", c)
-	}
-	encoded, _ := json.Marshal(compact)
-	if strings.Count(string(encoded), "asset_reference") != 1 || strings.Count(string(encoded), "duplicate_reference") != 1 {
-		t.Fatalf("deduplication markers missing: %s", encoded)
-	}
-}
-
-func TestSessionCompressionRefusesPayloadThatCannotFit(t *testing.T) {
-	values := make([]string, 0, 220000)
-	for i := 0; i < cap(values); i++ {
-		values = append(values, formatInt(i)+"-stable-value")
-	}
-	payload, _ := json.Marshal(map[string]any{"values": values})
-	dir := t.TempDir()
-	inputPath := filepath.Join(dir, "session.json")
-	outputPath := filepath.Join(dir, "compact.json")
-	if err := os.WriteFile(inputPath, payload, 0600); err != nil {
-		t.Fatal(err)
-	}
-	var stdout bytes.Buffer
-	err := run([]string{"session-compress", "--request", inputPath, "--output", outputPath, "--threshold-mb", "1"}, nil, &stdout)
-	if err == nil {
-		t.Fatal("expected oversized compact snapshot to stop safely")
-	}
-	var report sessionCompressionReport
-	if json.Unmarshal(stdout.Bytes(), &report) != nil || report.LocalErrorCode != "session_payload_still_too_large" {
-		t.Fatalf("unexpected failure receipt: %s", stdout.String())
-	}
-	if _, statErr := os.Stat(outputPath); !os.IsNotExist(statErr) {
-		t.Fatalf("oversized snapshot should not be written")
-	}
-}
-
-func decodeJSONForSessionTest(t *testing.T, payload []byte) any {
-	t.Helper()
-	var value any
-	if err := json.Unmarshal(payload, &value); err != nil {
-		t.Fatal(err)
-	}
-	return value
 }

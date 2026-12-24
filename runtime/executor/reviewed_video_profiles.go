@@ -36,6 +36,12 @@ func reviewedVideoProfile(id string) (modelProfile, bool) {
 }
 
 func reviewedVideoAllowsEmptyPrompt(request taskRequest) bool {
+	if request.Kind == "video" && request.Operation == "generate" && request.Model == "grok-imagine-video-1.5" {
+		first,_:=request.Parameters["first_frame_image"].(string)
+        last,_:=request.Parameters["last_frame_image"].(string)
+        return request.MediaOperation=="image_to_video" && first!="" ||
+            request.MediaOperation=="last_frame_video" && last!=""
+	}
 	if request.Kind == "video" && request.Operation == "generate" && request.MediaOperation == "reference_video" &&
 		contains([]string{"kling-video-motion-control-v3.0", "kling-video-motion-control-v2.6"}, request.Model) {
 		return true

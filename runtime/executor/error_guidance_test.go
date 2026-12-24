@@ -48,8 +48,15 @@ func TestFailureGuidanceCategoriesAndTaskBoundaries(t *testing.T) {
 	if !strings.Contains(apiErrorAction("", 402), "https://console.puretokensx.com/wallet") {
 		t.Fatal("HTTP 402 missing official wallet recharge link")
 	}
-	if !strings.Contains(apiErrorAction("", 413), "Compress or resize") || !strings.Contains(apiErrorAction("request_too_large", 413), "Compress or resize") {
-		t.Fatal("HTTP 413 / request_too_large missing actionable size guidance")
+	for _, code := range []string{"", "request_too_large"} {
+		action := apiErrorAction(code, 413)
+		if !strings.Contains(action, "Preserve the originals") || strings.Contains(action, "no task was created") || !strings.Contains(action, "HTTPS") {
+			t.Fatal("unsafe 413 guidance", action)
+		}
+	}
+	failed := guideReceipt(receipt{Kind: "image", FailurePhase: "content", HTTPStatus: 503, TaskID: "existing", Status: "completed", RequestedCount: 1})
+	if failed.NextStep != "await_user" || !strings.Contains(failed.NextAction, "temporarily unavailable") || !strings.Contains(failed.NextAction, "Keep this task ID and index") || !strings.Contains(failed.NextAction, "Do not call download-link") {
+		t.Fatal(failed)
 	}
 	for _, code := range []string{"invalid_reference_media", "media_upload_ticket_error"} {
 		action := apiErrorAction(code, 400)

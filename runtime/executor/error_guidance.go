@@ -62,7 +62,7 @@ func apiErrorAction(code string, status int) string {
 	case "invalid_request", "invalid_request_error", "invalid_parameter", "unsupported_parameter", "unsupported_operation":
 		return "Check the selected model's declared fields, values and operation, then correct the request while preserving the user's intent. Use preflight only if a separate check is requested."
 	case "request_too_large":
-		return "The uploaded attachment exceeds the server size limit; no task was created. Compress or resize the image/video/audio file, or provide a public HTTPS URL instead."
+		return "The request exceeded a size limit. Preserve the originals. Use a public HTTPS reference only if supplied by the user and allowed by the model. Do not infer billing or repeat the submission."
 	case "invalid_image_header":
 		return "Check that the original image is complete and readable. Select a valid image before submitting again."
 	case "invalid_image_dimensions":
@@ -93,7 +93,7 @@ func apiErrorAction(code string, status int) string {
 	case status == 404:
 		return "The service returned HTTP 404 (endpoint or model not available in this API key's active groups). Run anonymous models --groups to check which Pure Tokens Switch group lists this exact model, then add that group in Switch (retaining existing groups) or add a model-scoped supplementary key in your local terminal via puretokens-api auth set --host <host> --name <profile> --models <model-list> (never paste keys into chat). Do not switch models or resubmit automatically."
 	case status == 413:
-		return "The service returned HTTP 413 (request entity too large); no task was created. Compress or resize the attachment under the server limit, or provide a public HTTPS URL instead."
+		return "HTTP 413 indicates an oversized request. Preserve the originals and check the total request size. Only use a user-supplied public HTTPS reference if the model permits it. Do not infer billing or repeat the submission."
 	case status == 410:
 		return "The generated image has expired past its 24-hour retention period (HTTP 410; or an earlier unarchived artifact is no longer available). Do not call download-link, retry content, or automatically resubmit; ask the user to start a new generation if they still need an image."
 	case status == 429:
@@ -126,6 +126,9 @@ func guideFailure(result receipt) receipt {
 		if action := apiErrorAction(result.APIErrorCode, result.HTTPStatus); action != "" {
 			result.NextAction = action
 		}
+	}
+	if result.Kind == "image" && result.TaskID != "" && result.FailurePhase == "content" && result.HTTPStatus == http.StatusServiceUnavailable && result.LocalErrorCode == "" {
+		result.NextAction = "Image retrieval is temporarily unavailable. This does not establish expiry. Do not call download-link."
 	}
 	var boundary string
 	switch {

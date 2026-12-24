@@ -667,3 +667,15 @@ test("image production contracts distinguish shared inputs, verified results and
   rejects("image-compact-batch.schema.json", { ...short, items: [{ ...short.items[0], reconciliation_required: true }] });
   rejects("image-compact-batch.schema.json", { ...short, items: [{ ...short.items[0], prompt: "private" }] });
 });
+
+test("Grok 1.5 empty prompt requires the matching video frame role", () => {
+  const name = "executor-request.schema.json";
+  for (const [operation, field] of [["image_to_video", "first_frame_image"], ["last_frame_video", "last_frame_image"]]) {
+    const request = { kind: "video", operation: "generate", model: "grok-imagine-video-1.5",
+      media_operation: operation, parameters: { [field]: "https://example.com/frame.png" }, prompt: "" };
+    assert.deepEqual(validators.get(name)(request), []);
+    rejects(name, { ...request, model: "muse-video-2.0" });
+    rejects(name, { ...request, parameters: {} });
+    rejects(name, { ...request, media_operation: "reference_image_video" });
+  }
+});

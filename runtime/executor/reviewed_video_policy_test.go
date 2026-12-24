@@ -11,7 +11,7 @@ import (
 
 func grokAuditEntry(t *testing.T, id string) map[string]any {
 	t.Helper()
-	profile := readInstalledProfileFixture(t, "video", "grok-imagine-video")
+	profile := readHistoricalProfileFixture(t, "grok-imagine-video")
 	body, err := json.Marshal(profile.Parameters)
 	if err != nil {
 		t.Fatal(err)
@@ -33,12 +33,18 @@ func TestReviewedGrokEditingBoundary(t *testing.T) {
 				t.Error("stale live catalog advertised editing for a closed model")
 			}
 			projected := projectCatalog(map[string]any{"data": []any{entry}}).(map[string]any)
-			schema := jsonObject(jsonObject(jsonArray(projected["data"])[0])["input_schema"])
-			if jsonObject(schema["operations"])["video_edit"] != nil {
-				t.Error("unfiltered discovery restored the closed edit operation")
+			if id == "grok-imagine-video-1.5-preview" {
+				if len(jsonArray(projected["data"])) != 0 {
+					t.Fatal("stale preview leaked into discovery")
+				}
+			} else {
+				schema := jsonObject(jsonObject(jsonArray(projected["data"])[0])["input_schema"])
+				if jsonObject(schema["operations"])["video_edit"] != nil {
+					t.Error("unfiltered discovery restored the closed edit operation")
+				}
 			}
 			for _, operation := range []string{"edit", "generate"} {
-				profile := readInstalledProfileFixture(t, "video", "grok-imagine-video")
+				profile := readHistoricalProfileFixture(t, "grok-imagine-video")
 				profile.ID = id
 				svc, transport := catalogProfileService(t, profile)
 				svc.profilesRoot = t.TempDir() // Missing or old installations cannot bypass the boundary.
@@ -61,7 +67,7 @@ func TestReviewedGrokEditControls(t *testing.T) {
 			} else if field == "resolution" {
 				value = "720p"
 			}
-			profile := readInstalledProfileFixture(t, "video", "grok-imagine-video")
+			profile := readHistoricalProfileFixture(t, "grok-imagine-video")
 			svc, transport := catalogProfileService(t, profile)
 			svc.profilesRoot = t.TempDir()
 			request := taskRequest{Kind: "video", Operation: "edit", Model: profile.ID, Prompt: "fixture",
@@ -80,28 +86,28 @@ func TestReviewedGrokEditControls(t *testing.T) {
 			}
 		})
 	}
-	// The same controls remain valid for generation; a bare standard edit remains valid.
-	for _, operation := range []string{"generate", "edit"} {
-		request := taskRequest{Kind: "video", Operation: operation, Model: "grok-imagine-video", Prompt: "fixture"}
-		if operation == "generate" {
-			request.Parameters = map[string]any{"duration": 5, "aspect_ratio": "16:9", "resolution": "720p"}
-		} else {
-			request.Attachments = []attachment{{Field: "video", Path: "/fixture/source.mp4"}}
+}
+
+func TestFormerMediaIDsNeverCreateNewTasks(t *testing.T) {
+	for _, id := range []string{"grok-imagine-image", "grok-imagine-image-quality", "grok-imagine-video", "grok-imagine-video-1.5-preview", "muse-video"} {
+		kind := "video"
+		if strings.Contains(id, "-image") {
+			kind = "image"
 		}
-		profile := readInstalledProfileFixture(t, "video", request.Model)
-		svc, transport := catalogProfileService(t, profile)
-		if operation == "edit" {
-			_, svc, transport = retiredProfileService(t, request.Model)
+		request := taskRequest{Kind: kind, Model: id, Operation: "generate", Prompt: "fixture"}
+		svc, transport := catalogProfileService(t, modelProfile{ID: id, Capability: kind})
+		if err := prepareProfileRequest(&request, svc); err == nil || !strings.Contains(err.Error(), "retired") || transport.calls != 0 {
+			t.Fatalf("retired model %s must stop locally", id)
 		}
-		if err := prepareProfileRequest(&request, svc); err != nil || transport.calls != 0 {
-			t.Fatalf("valid %s changed: %v", operation, err)
+		if modelQueryMatches(modelQuery{}, map[string]any{"id": id, "capabilities": []any{kind}}) {
+			t.Fatal("retired model in discovery")
 		}
 	}
 }
 
 func TestGrokRatiosFollowPublishedSchema(t *testing.T) {
 	for _, ratio := range []string{"21:9", "5:2"} {
-		profile := readInstalledProfileFixture(t, "video", "grok-imagine-video")
+		profile := readInstalledProfileFixture(t, "video", "grok-imagine-video-1.5")
 		request := taskRequest{Kind: "video", Operation: "generate", Model: profile.ID, Prompt: "fixture",
 			Parameters: map[string]any{"aspect_ratio": ratio}}
 		// Keep an explicit old-catalog fixture after production adds the ratios.
@@ -160,8 +166,8 @@ func TestReviewedGrokDispatcherAndExistingTask(t *testing.T) {
 			}
 			if result := decodeReceipt(t, output); result.FailurePhase != "validation" || result.TaskID != "" {
 				t.Fatal("rejected edit must have a safe validation receipt without task identity")
-			} else if (id == "grok-imagine-video" && !strings.Contains(result.ErrorMessage, "inherits")) ||
-				(id != "grok-imagine-video" && !strings.Contains(result.ErrorMessage, "unavailable")) {
+			} else if (id != "grok-imagine-video-1.5" && !strings.Contains(result.ErrorMessage, "retired")) ||
+				(id == "grok-imagine-video-1.5" && !strings.Contains(result.ErrorMessage, "unavailable")) {
 				t.Fatal("dispatcher stopped before exercising the reviewed model restriction")
 			}
 			output.Reset()

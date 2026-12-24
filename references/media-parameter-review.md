@@ -8,6 +8,29 @@ defaults and publication wording apply only to their dated snapshots. See
 the versioned acceptance records for publication evidence and the current
 profiles for executable parameter rules.
 
+## Public catalog and generation inputs – 2026-12-24
+
+The anonymous base catalog contains 56 media IDs. Compared with December 19,
+three IDs entered selection and four left. The only other changed row was
+`grok-imagine-image-2.0`. Reviewed Web revision `0325fb765` against
+`config/model-metadata-official.json`, the image and video adapter guides,
+and the gateway's generation input checks. No paid request was made.
+
+| Exact ID | Current Skill contract |
+| --- | --- |
+| `grok-imagine-image-2.0` | One output, default 1:1 and 1k. Edits use up to 14 ordered HTTPS originals in `image`. |
+| `muse-image-2.0` | 1–4 outputs, WebP, PNG or JPEG. Edits use up to 10 ordered HTTPS originals in `images`. |
+| `grok-imagine-video-1.5` | 1–15 seconds. Only frame operations may omit prompt text. Text or first frame supports 1080p. Last frames and up to 14 reference images cap resolution at 720p. |
+| `muse-video-2.0` | Prompt required, 4–30 seconds at 720p. The last frame requires a first. Both count toward 20 images, plus five videos and five audio references. |
+
+The reviewed supplement carries optional HTTPS reference arrays from the
+same JSON generation route into the two declared frame operations. It
+preserves each existing restriction. Local files, direct supplier polling,
+and undeclared continuation fields are outside these profiles. Former
+`grok-imagine-image`, `grok-imagine-image-quality`, `grok-imagine-video`,
+`grok-imagine-video-1.5-preview` and the earlier `muse-video` are excluded
+from new requests. They remain usable for same-task recovery.
+
 ## Public catalog and frame roles - 2026-12-19 (2.4.0)
 
 The anonymous public catalog grew from 54 to 57 media IDs. The three additions

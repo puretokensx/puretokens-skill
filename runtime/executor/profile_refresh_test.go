@@ -591,7 +591,10 @@ func profileFieldValues(t *testing.T, name string, rule map[string]any) []any {
 }
 
 func TestReferenceURLHostNormalizationAndStrictObjects(t *testing.T) {
-	profile, svc, transport := retiredProfileService(t, "grok-imagine-image")
+	profile := readHistoricalProfileFixture(t, "grok-imagine-image")
+	profile.ID = "fixture-url-normalization"
+	svc, transport := catalogProfileService(t, profile)
+	svc.profilesRoot = writeInstalledProfileFixture(t, profile)
 	for _, host := range []string{
 		"localhost.", "LOCALHOST.", "camera.local.", "camera.local...", "sub.localhost.",
 		"127.0.0.1.", "10.0.0.1.", "[::1]", "[fe80::1%25en0]", "[ff02::1%25en0]",

@@ -4,6 +4,12 @@
 
 # Changelog
 
+## Unreleased
+
+- Synced the December 24 media catalog. Added Muse 2.0 images and video, Grok Imagine Video 1.5 and updated Grok Imagine Image 2.0. Validate ordered references, frame budgets and resolution choices before submission. Keep existing task identities when models leave selection.
+- Clarified image recovery after temporary retrieval failures and oversized requests. An HTTP 413 alone cannot establish billing status.
+- Fixed `session-compress` to preserve all JSON values and the source file. It only removes insignificant whitespace above 50 MiB. It writes no replacement if that is insufficient.
+
 ## 2.5.0 - 2026-12-24
 
 - Added the offline `puretokens-api session-compress` helper. Host integrations can compact a full exported conversation only when its serialized snapshot exceeds 50 MiB, replacing repeated media/Base64, old tool output and sensitive fields with bounded references while retaining recent decisions and task identity. The original snapshot is preserved, and an output that remains oversized stops before any upstream request.

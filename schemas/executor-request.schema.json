@@ -242,6 +242,18 @@
           }
         },
         {
+          "required": ["kind", "operation", "model", "media_operation", "parameters"],
+          "properties": {
+            "kind": { "const": "video" },
+            "operation": { "const": "generate" },
+            "model": { "const": "grok-imagine-video-1.5" }
+          },
+          "anyOf": [
+            { "properties": { "media_operation": { "const": "image_to_video" }, "parameters": { "required": ["first_frame_image"] } } },
+            { "properties": { "media_operation": { "const": "last_frame_video" }, "parameters": { "required": ["last_frame_image"] } } }
+          ]
+        },
+        {
           "required": [
             "kind",
             "operation",

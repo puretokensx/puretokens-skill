@@ -9,8 +9,8 @@ import (
 	"testing"
 )
 
-func TestCurrentCatalogGrokRatios(t *testing.T) {
-	for _, model := range []string{"grok-imagine-video", "grok-imagine-video-1.5-preview"} {
+func TestCurrentCatalogGrokAndMuseRatios(t *testing.T) {
+	for _, model := range []string{"grok-imagine-video-1.5", "muse-video-2.0"} {
 		for _, ratio := range []string{"16:9", "9:16"} {
 			svc, transport := catalogProfileService(t, readInstalledProfileFixture(t, "video", model))
 			request := taskRequest{Kind: "video", Operation: "generate", Model: model, Prompt: "fixture",

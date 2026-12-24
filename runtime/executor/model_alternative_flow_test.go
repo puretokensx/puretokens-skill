@@ -21,7 +21,7 @@ func TestExplicitAlternativeKeepsOriginalTaskAndReference(t *testing.T) {
 		parameters                                                                     map[string]any
 	}{
 		{"image", "gpt-image-2", "nano-banana-2", "edit", "image_edit", "/v1/images/edits", "image", "image", map[string]any{"aspect_ratio": "1:1"}},
-		{"video", "grok-imagine-video-1.5", "wan3.0-video", "generate", "image_to_video", "/v1/videos", "image", "first_frame_image", map[string]any{"duration": 5}},
+		{"video", "seedance-2.0-mini", "wan3.0-video", "generate", "image_to_video", "/v1/videos", "image", "first_frame_image", map[string]any{"duration": 5}},
 	} {
 		t.Run(tc.kind, func(t *testing.T) {
 			root := t.TempDir()
@@ -103,7 +103,6 @@ func TestExplicitAlternativeKeepsOriginalTaskAndReference(t *testing.T) {
 			}))
 			defer server.Close()
 			svc := fixtureService(server)
-			svc.profilesRoot = historicalProfilesRoot(t, "nano-banana-2", "grok-imagine-video-1.5", "wan3.0-video")
 			request := taskRequest{Kind: tc.kind, Operation: tc.operation, Model: tc.first, Prompt: prompt,
 				MediaOperation: tc.mediaOperation, Parameters: tc.parameters, Attachments: []attachment{{Field: tc.oldField, Path: input}}}
 			var out bytes.Buffer
@@ -118,6 +117,9 @@ func TestExplicitAlternativeKeepsOriginalTaskAndReference(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			// The alternative uses a historical multipart fixture. The first
+			// submission above always uses its current installed profile.
+			svc.profilesRoot = historicalProfilesRoot(t, tc.alternative)
 			// Explicit permission to inspect alternatives authorizes a single GET.
 			query, _ := json.Marshal(modelQuery{Kind: tc.kind, Operation: tc.mediaOperation, Parameters: tc.parameters})
 			out.Reset()
@@ -170,17 +172,8 @@ func TestIncompatibleAlternativeDoesNotDropReferencesOrSubmit(t *testing.T) {
 	} {
 		t.Run(request.Kind, func(t *testing.T) {
 			calls := 0
-			profile := readHistoricalProfileFixture(t, request.Model)
 			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 				calls++
-				// A missing field may trigger one declared profile-gap lookup;
-				// the unchanged catalog must not cause the last frame to be dropped.
-				if request.Kind == "video" && r.Method == http.MethodGet && r.URL.Path == "/v1/media/models" {
-					json.NewEncoder(w).Encode(map[string]any{"data": []any{
-						map[string]any{"id": profile.ID, "capabilities": []string{request.Kind}, "input_schema": profile.Parameters},
-					}})
-					return
-				}
 				t.Error("incompatible alternative submitted media or made an undeclared request")
 				http.Error(w, "unexpected", 500)
 			}))
@@ -193,11 +186,7 @@ func TestIncompatibleAlternativeDoesNotDropReferencesOrSubmit(t *testing.T) {
 				t.Fatal("incompatible media requirements were silently dropped")
 			}
 			result := decodeReceipt(t, &out)
-			wantedReads := 0
-			if request.Kind == "video" {
-				wantedReads = 1
-			}
-			if calls != wantedReads || result.FailurePhase != "validation" || result.TaskID != "" {
+			if calls != 0 || result.FailurePhase != "validation" || result.TaskID != "" {
 				t.Fatal("incompatible alternative did not stop before submission")
 			}
 			if _, err := os.Stat(path); !os.IsNotExist(err) {

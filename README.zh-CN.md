@@ -214,7 +214,7 @@ Seedance 2.0（含 Fast 和 Mini）、2.5 和 2.6（均含 Flash）也优先将�
 <!-- media-model-catalog:start -->
 ## 媒体模型清单
 
-已与基础模型目录同步：2026-12-19T10:50:44.002Z。
+已与基础模型目录同步：2026-12-24T04:10:29.965Z。
 
 这份清单用于安装后的模型选择，不是每次请求的认证检查。普通生成只读选中 profile；仅明确查询、profile 缺口或拒绝诊断时读取实时目录。经审查的本地兼容补充定义单独注明来源。
 
@@ -238,9 +238,8 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | `gpt-image-2.6-flare` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2.6-flare 生成一张图片。` |
 | `gpt-image-2.6-sunburst` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2.6-sunburst 生成一张图片。` |
 | `gpt-image-2(Sub)` | OpenAI | 仅精确 ID | 图片生成 | `用 gpt-image-2(Sub) 生成一张图片。` |
-| `grok-imagine-image` | SpaceXSI | `grok image` | 图片生成 | `用 grok-imagine-image 生成一张图片。` |
 | `grok-imagine-image-2.0` | SpaceXSI | 仅精确 ID | 图片生成 | `用 grok-imagine-image-2.0 生成一张图片。` |
-| `grok-imagine-image-quality` | SpaceXSI | 仅精确 ID | 图片生成 | `用 grok-imagine-image-quality 生成一张图片。` |
+| `muse-image-2.0` | Meta | 仅精确 ID | 图片生成 | `用 muse-image-2.0 生成一张图片。` |
 | `qwen-image-3.0` | Alibaba | 仅精确 ID | 图片生成 | `用 qwen-image-3.0 生成一张图片。` |
 | `qwen-image-3.0-pro` | Alibaba | 仅精确 ID | 图片生成 | `用 qwen-image-3.0-pro 生成一张图片。` |
 | `seedream-4-0-250828` | ByteDance | 仅精确 ID | 图片生成 | `用 seedream-4-0-250828 生成一张图片。` |
@@ -253,8 +252,7 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 
 | 模型 ID | 提供方 | 也可以这样说 | 适合 | 示例 |
 | --- | --- | --- | --- | --- |
-| `grok-imagine-video` | SpaceXSI | `grok video` | 视频生成 | `用 grok-imagine-video 生成一条视频。` |
-| `grok-imagine-video-1.5-preview` | SpaceXSI | 仅精确 ID | 视频生成 | `用 grok-imagine-video-1.5-preview 生成一条短视频。` |
+| `grok-imagine-video-1.5` | SpaceXSI | 仅精确 ID | 视频生成 | `用 grok-imagine-video-1.5 生成一条短视频。` |
 | `happywan` | Alibaba | 仅精确 ID | 视频生成 | `用 happywan 生成一条短视频。` |
 | `happywan-prime` | Alibaba | 仅精确 ID | 视频生成 | `用 happywan-prime 生成一条短视频。` |
 | `kling-4.5-preview` | Kling | 仅精确 ID | 视频生成 | `用 kling-4.5-preview 生成一条短视频。` |
@@ -266,6 +264,7 @@ README 只从基础目录中带有明确图片/视频能力的模型生成，不
 | `kling-video-v4` | Kling | 仅精确 ID | 视频生成 | `用 kling-video-v4 生成一条短视频。` |
 | `magi-2` | Lib-TV | 仅精确 ID | 视频生成 | `用 magi-2 生成一条短视频。` |
 | `MiniMax-H3` | MiniMax | 仅精确 ID | 视频生成 | `用 MiniMax-H3 生成一条短视频。` |
+| `muse-video-2.0` | Meta | 仅精确 ID | 视频生成 | `用 muse-video-2.0 生成一条短视频。` |
 | `omni-flash` | Google | 仅精确 ID | 视频生成 | `用 omni-flash 生成一条短视频。` |
 | `seedance-2.0` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.0 生成一条视频。` |
 | `seedance-2.0-fast` | ByteDance | 仅精确 ID | 视频生成 | `用 seedance-2.0-fast 生成一条视频。` |
@@ -329,7 +328,7 @@ PNG/JPEG 下载和复用会验证像素数据，解码上限为 71,303,168 像�
 
 ## 执行回执与验收
 
-当宿主提供会话快照导出和替换接口时，可在上游请求前运行 `puretokens-api session-compress --request <绝对路径/session.json> --output <绝对路径/session.compact.json>`。默认 50 MiB 阈值以下保持字节不变，超过后去重媒体/Base64、旧工具回执并移除凭据形字段，压缩后仍超限就在发送前安全停止。该命令不联网、不读凭据，也不能改写宿主未暴露的完整历史。
+[会话工具](skills/puretokens-update/references/session-compression.md)需要宿主提供已授权、不含凭据的 JSON 快照并采用结果。超过 50 MiB 时仅移除 JSON 字符串外的空白，完整保留消息、参考图和工具结果。处理后仍超限则不生成替换文件。已经紧凑的请求可能无法缩小。Skill 无法拦截宿主请求，也无法保证避免 HTTP 413。
 
 精简后的异步执行链路为：一步式 `image`／`video`（提交 → 落盘任务记录 → 有界 90 秒等待 → 自动下载校验原文件），耗时任务续接统一走 `resume --record <文件> --output-dir <目录>`；原有分步命令（`submit` → `wait`／`status` → `content` → `delivered --method <attached|rendered_inline|path_presented>`）保持兼容。普通生成不增加余额、init 或目录预检，且 `path_presented` 绝不冒充原生附件交付。
 

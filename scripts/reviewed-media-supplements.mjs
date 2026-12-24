@@ -23,7 +23,7 @@ export function supplementReviewedParameters(model) {
     if (model.id === "kling-4.5-preview" && schema.operations?.video_generation) {
       schema.operations.video_generation.inputs ??= {};
     }
-    if (boundary.lastFrameRequiresFirst) {
+    if (boundary.lastFrameRequiresFirst || boundary.frameImageBudget) {
       const rules = schema.constraints.frame_exclusivity ??= {};
       rules.last_frame_image = [...new Set([...(rules.last_frame_image || []), "requires_first_frame_image"])];
     }
@@ -41,6 +41,34 @@ export function supplementReviewedParameters(model) {
             if (name === "masked_image_edit" && field === "mask" && value === "data_url" && boundary.localMaskEncoding === "data_url") return "local_file_data_url";
             return value === "multipart_file" && boundary.localFileEncoding === "data_url" ? "local_file_data_url" : value;
           }).filter(value => !boundary.unsupportedTransports?.includes(value));
+        }
+      }
+    }
+    if (boundary.mixedFrameReferences) {
+      const ops = schema.operations || {};
+      const jsonVideo = op => op?.request?.path === "/v1/videos" &&
+        op.request.method === "POST" && op.request.contentType === "application/json";
+      for (const name of ["image_to_video", "last_frame_video"]) {
+        const op = ops[name];
+        if (!op?.inputs || !jsonVideo(op) || !jsonVideo(ops.video_generation)) continue;
+        for (const key of ["reference_images", "reference_videos", "reference_audios"]) {
+          const ref = ops.video_generation.inputs?.[key];
+          if (ref?.field === key && ref.required === false && ref.transports?.includes("https_url")) {
+            op.inputs[key] ??= structuredClone(ref);
+          }
+        }
+      }
+      if (boundary.frameImageBudget) {
+        const counts = schema.constraints.reference_counts ??= {};
+        const budget = boundary.frameImageBudget;
+        for (const [key, limit] of Object.entries({first_frame_image: 1, last_frame_image: 1, reference_images: budget, max_total: budget})) {
+          counts[key] = Math.min(counts[key] ?? limit, limit);
+        }
+      }
+      if (boundary.lastFrameResolutions) {
+        const modes = schema.constraints.resolution_by_mode ??= {};
+        for (const mode of ["last_frame", "reference"]) {
+          modes[mode] = boundary.lastFrameResolutions.filter(value => !modes[mode] || modes[mode].includes(value));
         }
       }
     }

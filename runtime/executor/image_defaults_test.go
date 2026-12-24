@@ -24,7 +24,7 @@ func TestImageDimensionDefaultsReachJSONRequest(t *testing.T) {
 		{"explicit landscape", "gpt-image-2.6", map[string]any{"aspect_ratio": "16:9"}, map[string]any{"image_size": "1K", "aspect_ratio": "16:9"}},
 		{"explicit high resolution", "gpt-image-2.6", map[string]any{"image_size": "4K", "aspect_ratio": "9:16"}, map[string]any{"image_size": "4K", "aspect_ratio": "9:16"}},
 		{"gemini", "gemini-nano-banana-2.1", nil, map[string]any{"image_size": "1K", "aspect_ratio": "1:1"}},
-		{"grok own fields", "grok-imagine-image-2.0", nil, map[string]any{"resolution": "1k", "aspect_ratio": "16:9"}},
+		{"grok own fields", "grok-imagine-image-2.0", nil, map[string]any{"resolution": "1k", "aspect_ratio": "1:1"}},
 		{"seedream one size expression", "seedream-4-5-251128", nil, map[string]any{"image_size": "2K", "aspect_ratio": "auto"}},
 		{"explicit pixel size", "seedream-4-5-251128", map[string]any{"size": "2048x1024"}, map[string]any{"size": "2048x1024"}},
 		{"no declared defaults", "qwen-image-3.0", nil, map[string]any{}},

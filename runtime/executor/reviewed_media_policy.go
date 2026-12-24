@@ -16,6 +16,9 @@ import (
 var reviewedMediaPolicyJSON []byte
 
 type reviewedMediaPolicy struct {
+	MixedFrameReferences             bool                `json:"mixedFrameReferences"`
+	FrameImageBudget                 int                 `json:"frameImageBudget"`
+	LastFrameResolutions             []string            `json:"lastFrameResolutions"`
 	Retired                          bool                `json:"retired"`
 	UnsupportedOperations            []string            `json:"unsupportedOperations"`
 	UnsupportedParametersByOperation map[string][]string `json:"unsupportedParametersByOperation"`
@@ -77,6 +80,64 @@ func validateReviewedMediaOperation(id, operation string, parameters map[string]
 	return nil
 }
 
+// A frame operation can carry the same optional reference arrays as generation.
+// Copy only declared HTTPS inputs on the same JSON route. Do not turn a frame
+// into a reference or infer a local upload capability.
+func reviewedFrameSchema(result, constraints map[string]any, policy reviewedMediaPolicy) {
+	ops := maps.Clone(jsonObject(result["operations"]))
+	generation := jsonObject(ops["video_generation"])
+	sameRoute := func(op map[string]any) bool {
+		req := jsonObject(op["request"])
+		return req["path"] == "/v1/videos" && req["method"] == "POST" && req["contentType"] == "application/json"
+	}
+	if sameRoute(generation) {
+		for _, name := range []string{"image_to_video", "last_frame_video"} {
+			op := maps.Clone(jsonObject(ops[name]))
+			inputs := maps.Clone(jsonObject(op["inputs"]))
+			if !sameRoute(op) || inputs == nil {
+				continue
+			}
+			for _, field := range []string{"reference_images", "reference_videos", "reference_audios"} {
+				ref := jsonObject(jsonObject(generation["inputs"])[field])
+				if inputs[field] == nil && ref["field"] == field && ref["required"] == false && hasValue(array(ref["transports"]), "https_url") {
+					inputs[field] = ref
+				}
+			}
+			op["inputs"] = inputs
+			ops[name] = op
+		}
+		result["operations"] = ops
+	}
+	if policy.FrameImageBudget > 0 {
+		counts := maps.Clone(jsonObject(constraints["reference_counts"]))
+		if counts == nil {
+			counts = make(map[string]any)
+		}
+		for field, limit := range map[string]int{"first_frame_image": 1, "last_frame_image": 1, "reference_images": policy.FrameImageBudget, "max_total": policy.FrameImageBudget} {
+			if old, ok := number(counts[field]); !ok || old > float64(limit) {
+				counts[field] = limit
+			}
+		}
+		constraints["reference_counts"] = counts
+	}
+	if len(policy.LastFrameResolutions) > 0 {
+		modes := maps.Clone(jsonObject(constraints["resolution_by_mode"]))
+		if modes == nil {
+			modes = make(map[string]any)
+		}
+		for _, mode := range []string{"last_frame", "reference"} {
+			allowed := []any{}
+			for _, res := range policy.LastFrameResolutions {
+				if old, ok := modes[mode]; !ok || hasValue(array(old), res) {
+					allowed = append(allowed, res)
+				}
+			}
+			modes[mode] = allowed
+		}
+		constraints["resolution_by_mode"] = modes
+	}
+}
+
 // Preserve unrelated live schema fields and restrictions while removing
 // closed operations. Projection is a copy, never a mutation of API evidence.
 func reviewedMediaSchema(id string, schema map[string]any) map[string]any {
@@ -90,8 +151,8 @@ func reviewedMediaSchema(id string, schema map[string]any) map[string]any {
 		constraints = make(map[string]any)
 	}
 	properties := maps.Clone(jsonObject(schema["properties"]))
-	if policy.LastFrameRequiresFirst {
-		// The gateway compacts empty frame slots. A lone end frame would become the start.
+	if policy.LastFrameRequiresFirst || policy.FrameImageBudget > 0 {
+		// Muse requires the pair but keeps both roles even when the URLs match.
 		rules := maps.Clone(jsonObject(constraints["frame_exclusivity"]))
 		if rules == nil {
 			rules = make(map[string]any)
@@ -167,6 +228,9 @@ func reviewedMediaSchema(id string, schema map[string]any) map[string]any {
 			operations[name] = op
 		}
 		result["operations"] = operations
+	}
+	if policy.MixedFrameReferences {
+		reviewedFrameSchema(result, constraints, policy)
 	}
 	if len(policy.UnsupportedOperations) > 0 {
 		operations := maps.Clone(jsonObject(result["operations"]))

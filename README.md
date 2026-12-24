@@ -238,7 +238,7 @@ For repeated edits and batches, [original-image review](skills/puretokens-image/
 <!-- media-model-catalog:start -->
 ## Media model catalog
 
-Synchronized with the base model catalog: 2026-12-19T10:50:44.002Z.
+Synchronized with the base model catalog: 2026-12-24T04:10:29.965Z.
 
 This list is an installed selection aid, not a per-request authorization check. Ordinary generation reads only the selected profile; live discovery is limited to explicit requests, profile gaps or rejection diagnosis. Reviewed local compatibility supplements are separately sourced.
 
@@ -262,9 +262,8 @@ README is generated only from base-catalog models with explicit image/video capa
 | `gpt-image-2.6-flare` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2.6-flare to generate an image.` |
 | `gpt-image-2.6-sunburst` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2.6-sunburst to generate an image.` |
 | `gpt-image-2(Sub)` | OpenAI | Exact ID only | Image generation | `Use gpt-image-2(Sub) to generate an image.` |
-| `grok-imagine-image` | SpaceXSI | `grok image` | Image generation | `Use grok-imagine-image to generate an image.` |
 | `grok-imagine-image-2.0` | SpaceXSI | Exact ID only | Image generation | `Use grok-imagine-image-2.0 to generate an image.` |
-| `grok-imagine-image-quality` | SpaceXSI | Exact ID only | Image generation | `Use grok-imagine-image-quality to generate an image.` |
+| `muse-image-2.0` | Meta | Exact ID only | Image generation | `Use muse-image-2.0 to generate an image.` |
 | `qwen-image-3.0` | Alibaba | Exact ID only | Image generation | `Use qwen-image-3.0 to generate an image.` |
 | `qwen-image-3.0-pro` | Alibaba | Exact ID only | Image generation | `Use qwen-image-3.0-pro to generate an image.` |
 | `seedream-4-0-250828` | ByteDance | Exact ID only | Image generation | `Use seedream-4-0-250828 to generate an image.` |
@@ -277,8 +276,7 @@ README is generated only from base-catalog models with explicit image/video capa
 
 | Model ID | Provider | You can also say | Good for | Example |
 | --- | --- | --- | --- | --- |
-| `grok-imagine-video` | SpaceXSI | `grok video` | Video generation | `Use grok-imagine-video to generate a video.` |
-| `grok-imagine-video-1.5-preview` | SpaceXSI | Exact ID only | Video generation | `Use grok-imagine-video-1.5-preview to generate a short video.` |
+| `grok-imagine-video-1.5` | SpaceXSI | Exact ID only | Video generation | `Use grok-imagine-video-1.5 to generate a short video.` |
 | `happywan` | Alibaba | Exact ID only | Video generation | `Use happywan to generate a short video.` |
 | `happywan-prime` | Alibaba | Exact ID only | Video generation | `Use happywan-prime to generate a short video.` |
 | `kling-4.5-preview` | Kling | Exact ID only | Video generation | `Use kling-4.5-preview to generate a short video.` |
@@ -290,6 +288,7 @@ README is generated only from base-catalog models with explicit image/video capa
 | `kling-video-v4` | Kling | Exact ID only | Video generation | `Use kling-video-v4 to generate a short video.` |
 | `magi-2` | Lib-TV | Exact ID only | Video generation | `Use magi-2 to generate a short video.` |
 | `MiniMax-H3` | MiniMax | Exact ID only | Video generation | `Use MiniMax-H3 to generate a short video.` |
+| `muse-video-2.0` | Meta | Exact ID only | Video generation | `Use muse-video-2.0 to generate a short video.` |
 | `omni-flash` | Google | Exact ID only | Video generation | `Use omni-flash to generate a short video.` |
 | `seedance-2.0` | ByteDance | Exact ID only | Video generation | `Use seedance-2.0 to generate a video.` |
 | `seedance-2.0-fast` | ByteDance | Exact ID only | Video generation | `Use seedance-2.0-fast to generate a video.` |
@@ -379,7 +378,7 @@ limits. Changed declarations require a compatible stable update.
 
 ## Executor receipts and acceptance
 
-Session payloads can be compacted locally when a host exposes a conversation snapshot replacement hook. Run `puretokens-api session-compress --request <absolute-session.json> --output <absolute-compact.json>` immediately before the host builds its upstream request. The default 50 MiB threshold leaves smaller snapshots byte-identical, replaces repeated media/Base64 and old tool output with bounded references, removes credential-shaped fields, and stops safely if the compact snapshot still exceeds the threshold. This helper has no network or credential access and cannot rewrite a host history that the host does not expose.
+The offline [session helper](skills/puretokens-update/references/session-compression.md) requires a host integration that supplies an authorized, credential-free JSON snapshot and can use the result. Above 50 MiB it removes only whitespace outside JSON strings. It preserves all messages, references and media. If the result still exceeds the threshold, no replacement is written. Already compact requests may see no savings. The Skill cannot intercept host traffic or guarantee that a gateway will accept the request.
 
 The streamlined asynchronous command flow is one-step `image` / `video` (submit → persist task record → bounded 90-second wait → auto-download verified bytes) and unified `resume --record <file> --output-dir <dir>` for any remaining wait or retrieval. Legacy step-by-step commands (`submit` → `wait`/`status` → `content` → `delivered --method <attached|rendered_inline|path_presented>`) remain supported for existing task records. No per-generation balance, init, or catalog preflight is added, and `path_presented` never claims native attachment delivery. Request JSON files replace interactive stdin; see each media Skill’s executor-usage reference.
 

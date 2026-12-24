@@ -67,7 +67,7 @@ func TestImageToVideoKeepsBytesAndRecoversOnlyTheFailedStep(t *testing.T) {
 						}
 					}
 					if !bytes.Equal(fields["image"], imageBytes) || string(fields["prompt"]) != "缓慢推进，不加人物。" ||
-						string(fields["model"]) != "grok-imagine-video-1.5" ||
+						string(fields["model"]) != "seedance-2.0-mini" ||
 						string(fields["duration"]) != "5" || len(fields) != 4 {
 						t.Error("downstream request lost, transformed or added fields")
 					}
@@ -93,7 +93,6 @@ func TestImageToVideoKeepsBytesAndRecoversOnlyTheFailedStep(t *testing.T) {
 			}))
 			defer server.Close()
 			svc := fixtureService(server)
-			svc.profilesRoot = historicalProfilesRoot(t, "grok-imagine-video-1.5")
 			now := time.Date(2026, 9, 27, 0, 0, 0, 0, time.UTC)
 			svc.now = func() time.Time { return now }
 			svc.wait = func(_ context.Context, delay time.Duration) bool { now = now.Add(delay); return true }
@@ -138,7 +137,7 @@ func TestImageToVideoKeepsBytesAndRecoversOnlyTheFailedStep(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			videoRequest := taskRequest{Kind: "video", Operation: "generate", Model: "grok-imagine-video-1.5",
+			videoRequest := taskRequest{Kind: "video", Operation: "generate", Model: "seedance-2.0-mini",
 				Prompt: "缓慢推进，不加人物。", MediaOperation: "image_to_video",
 				Parameters: map[string]any{"duration": 5}, Attachments: []attachment{{Field: "image", Path: imagePath}}}
 			video, submitErr := invoke("submit", videoRecord, videoRequest)

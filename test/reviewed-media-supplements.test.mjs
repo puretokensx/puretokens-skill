@@ -52,3 +52,27 @@ test("reviewed Grok edit boundaries narrow stale declarations without opening ge
   assert.ok(schema.operations.video_edit, "source capture must not be mutated");
   assert.deepEqual(supplementReviewedParameters({ id: "grok-imagine-video-other", parameterSchema: schema }), schema);
 });
+
+test("Muse and Grok combine only same-route optional HTTPS inputs and preserve narrower limits", () => {
+  const request = { method: "POST", path: "/v1/videos", contentType: "application/json" };
+  const input = { field: "reference_images", required: false, maxItems: 10, transports: ["https_url"] };
+  const schema = {
+    operations: {
+      video_generation: { request, inputs: { reference_images: input } },
+      image_to_video: { request, inputs: {} },
+      last_frame_video: { request, inputs: { reference_images: { ...input, maxItems: 3 } } }
+    },
+    constraints: { reference_counts: { max_total: 10 }, resolution_by_mode: { reference: ["480p"] } }
+  };
+  for (const id of ["muse-video-2.0", "grok-imagine-video-1.5"]) {
+    const result = supplementReviewedParameters({ id, parameterSchema: schema });
+    assert.deepEqual(result.operations.image_to_video.inputs.reference_images, input);
+    assert.equal(result.operations.last_frame_video.inputs.reference_images.maxItems, 3);
+    assert.equal(result.constraints.reference_counts.max_total, 10);
+    assert.deepEqual(result.constraints.resolution_by_mode.reference, ["480p"]);
+    assert.deepEqual(schema.operations.image_to_video.inputs, {});
+    const other = structuredClone(schema);
+    other.operations.video_generation.request = { ...request, path: "/v1/videos/edits" };
+    assert.deepEqual(supplementReviewedParameters({ id, parameterSchema: other }).operations.image_to_video.inputs, {});
+  }
+});

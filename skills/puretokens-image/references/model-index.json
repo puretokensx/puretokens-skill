@@ -2,8 +2,8 @@
   "$schema": "https://puretokensx.com/schemas/model-index.schema.json",
   "schemaVersion": 1,
   "capability": "image",
-  "catalogUpdatedAt": "2026-12-19",
-  "catalogCapturedAt": "2026-12-19T10:50:44.002Z",
+  "catalogUpdatedAt": "2026-12-24",
+  "catalogCapturedAt": "2026-12-24T04:10:29.965Z",
   "defaultModel": "gpt-image-2.6",
   "models": [
     {
@@ -79,21 +79,14 @@
       "profile": "profiles/gpt-image-2(Sub).json"
     },
     {
-      "id": "grok-imagine-image",
-      "aliases": [
-        "grok image"
-      ],
-      "profile": "profiles/grok-imagine-image.json"
-    },
-    {
       "id": "grok-imagine-image-2.0",
       "aliases": [],
       "profile": "profiles/grok-imagine-image-2.0.json"
     },
     {
-      "id": "grok-imagine-image-quality",
+      "id": "muse-image-2.0",
       "aliases": [],
-      "profile": "profiles/grok-imagine-image-quality.json"
+      "profile": "profiles/muse-image-2.0.json"
     },
     {
       "id": "qwen-image-3.0",
