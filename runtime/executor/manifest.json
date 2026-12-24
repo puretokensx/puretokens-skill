@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-api-executor",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "artifacts": {
     "darwin-amd64": {
       "path": "bin/puretokens-api-darwin-amd64",

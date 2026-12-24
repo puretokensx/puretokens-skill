@@ -1,15 +1,8 @@
 {
   "schemaVersion": 1,
-  "version": "2.5.0",
+  "version": "2.6.0",
   "checkedAt": "2026-12-24",
-  "method": "2.5.0 candidate. Offline executor fixtures only. Real-host acceptance remains pending.",
-  "stablePublicationException": {
-    "kind": "maintainer-approved-pending-acceptance",
-    "version": "2.5.0",
-    "approved": true,
-    "approvedAt": "2026-12-24",
-    "reason": "The maintainer explicitly authorized v2.5.0 publication after offline checks and reproducible six-platform executor verification. Real-host acceptance remains pending and is not represented as passed."
-  },
+  "method": "2.6.0 candidate. Offline executor fixtures only. Real-host acceptance remains pending.",
   "guide": "references/host-acceptance-guide.md",
   "evidence": [],
   "hosts": [

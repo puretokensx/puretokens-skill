@@ -4,7 +4,7 @@
 
 # Changelog
 
-## Unreleased
+## 2.6.0 (unreleased)
 
 - Synced the December 24 media catalog. Added Muse 2.0 images and video, Grok Imagine Video 1.5 and updated Grok Imagine Image 2.0. Validate ordered references, frame budgets and resolution choices before submission. Keep existing task identities when models leave selection.
 - Clarified image recovery after temporary retrieval failures and oversized requests. An HTTP 413 alone cannot establish billing status.
