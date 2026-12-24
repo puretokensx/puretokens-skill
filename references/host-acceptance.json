@@ -2,7 +2,14 @@
   "schemaVersion": 1,
   "version": "2.6.0",
   "checkedAt": "2026-12-24",
-  "method": "2.6.0 candidate. Offline executor fixtures only. Real-host acceptance remains pending.",
+  "method": "2.6.0. Offline executor fixtures only. Real-host acceptance remains pending.",
+  "stablePublicationException": {
+    "kind": "maintainer-approved-pending-acceptance",
+    "version": "2.6.0",
+    "approved": true,
+    "approvedAt": "2026-12-24",
+    "reason": "The maintainer directed formal publication of v2.6.0 after the candidate report disclosed pending real-host acceptance, four locally skipped PowerShell tests and successful offline checks and six-platform reproducible builds. The decision applies only to v2.6.0."
+  },
   "guide": "references/host-acceptance-guide.md",
   "evidence": [],
   "hosts": [
