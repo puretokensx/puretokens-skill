@@ -25,24 +25,24 @@ Install or update the official Pure Tokens Skills from https://github.com/pureto
 ### 中文安装提示词
 
 ```text
-安装或更新当前客户端的 Pure Tokens 官方 Skills，告知结果。
-优先从 GitHub 稳定 API 选择 puretokens-skill-fetch.sh／puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 下载资产 url，校验 size 和 digest 后本地执行 install：
+安装或更新当前客户端的 Pure Tokens Skills 并反馈。
+优先用 GitHub 稳定 API 选 puretokens-skill-fetch.sh 或 puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 取资产 url，验 size、digest。
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
-仅当 GitHub 超时或连接失败时，改从官方镜像下载 release-manifest.json 与 fetch 脚本，校验 sha256 后本地 install（权限／TLS／校验失败停止）：
+仅超时、DNS、连接或 TLS 握手失败、5xx 转镜像。读 release-manifest.json，已定版则将 latest 换为 v<版本>。取同版脚本，验 fetchers 的大小、sha256 和已有摘要。权限、证书、4xx 或校验失败即停。验后本地 install。
 https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
 ### 英文安装提示词
 
 ```text
-Install/update Pure Tokens Skills for this client and report the result.
-Prefer puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1 from the GitHub stable API; download its asset url with Accept: application/octet-stream, verify size and digest, then run install locally:
+Install/update Pure Tokens Skills for the current client and report the result.
+GitHub first. GET puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1 by url with Accept: application/octet-stream, verify size and digest.
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
-Only on GitHub timeout or connection failure, fall back to the official mirror for release-manifest.json and the fetch script, verify sha256, then run install (stop on permission, TLS, or checksum failure):
+Only on timeout/DNS/connect/TLS handshake failure or 5xx use Console. Read release-manifest.json (replace latest with v<version> if pinned). Verify pinned script against fetchers bytes, sha256 and known digest. Stop on permission/cert/4xx/check errors. Run install locally.
 https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
-首次下载使用 GitHub 官方匿名 Releases API，选择唯一同名已上传稳定资产，校验固定仓库资产 url、size 和 SHA-256 digest 后本地执行；仅当 GitHub 发生 `timeout`、`dns_failure` 或 `connection_failure` 时，`release-manifest.json` 或固定版本资产才允许回退一次官方镜像（`https://console.puretokensx.com/releases/puretokens-skill`），并继续严格校验清单与摘要。详见[官方发布下载](skills/puretokens-update/references/release-download.md)，不需要 GitHub Token。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。不把远程响应管道进 shell，不回退 `main`、源码归档或未校验镜像。fetch 可复用本次 bootstrap 已验证的发布元数据，502／503／504 官方 API 备用下载通过后沿用该路线。权限、TLS、4xx／429 与校验失败一律停止。
+详见[官方发布下载](skills/puretokens-update/references/release-download.md)。已安装时使用同级 `.puretokens-executor` 中的 fetch 执行 check-update 或 update。无需 GitHub Token，禁止直接执行远程响应或使用源码包。
 
 尚无已确认的宿主／目标时可省略这些参数。fetch 最多检查八层直接启动进程，仅看进程名和父 PID；明确的原生 `codex`、`opencode` 可选中对应宿主。Node、Electron／VS Code、无法区分的 Claude 等未知启动器会中止识别。`detect-host` 是离线只读诊断，不是生成预检。识别不明会在下载发布包或写入安装前返回 `current_host_unconfirmed`；只询问缺失客户端，再带 `--host`／`-Host` 执行一次。旧 fetch 版本也可能要求显式选择。沿用已确认宿主及自定义目标，Octop 必须指定工作区目标。识别成功不证明凭据、API 支持、当前聊天模型或附件交付。
 
@@ -214,7 +214,7 @@ Seedance 2.0（含 Fast 和 Mini）、2.5 和 2.6（均含 Flash）也优先将�
 <!-- media-model-catalog:start -->
 ## 媒体模型清单
 
-已与基础模型目录同步：2026-12-24T04:10:29.965Z。
+已与基础模型目录同步：2026-12-31T05:37:36.297Z。
 
 这份清单用于安装后的模型选择，不是每次请求的认证检查。普通生成只读选中 profile；仅明确查询、profile 缺口或拒绝诊断时读取实时目录。经审查的本地兼容补充定义单独注明来源。
 

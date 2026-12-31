@@ -129,11 +129,11 @@ test("official mirror recovers GitHub timeout on pinned assets using GitHub SHA-
     `https://console.puretokensx.com/releases/puretokens-skill/v1.0.6/puretokens-skill-1.0.6-${f.platform}.zip`
   ]);
 
-  // TLS failure (exit 35) must NEVER fall back to mirror.
+  // Certificate verification failure (exit 60) must NEVER fall back to mirror.
   await writeFile(path.join(f.root, "requests"), "");
   const tlsTarget = path.join(f.root, "tls-target");
   await assert.rejects(execFile("sh", [path.join(f.v2Source, "runtime/puretokens-skill-fetch.sh"), "install", "--target", tlsTarget], {
-    env: { ...f.env, PT_GITHUB_DOWNLOAD_EXIT: "35", PT_GITHUB_DOWNLOAD_HTTP: "000" }
+    env: { ...f.env, PT_GITHUB_DOWNLOAD_EXIT: "60", PT_GITHUB_DOWNLOAD_HTTP: "000" }
   }), /error_code=tls_failure/);
   const tlsRequests = (await readFile(path.join(f.root, "requests"), "utf8")).trim().split("\n");
   assert.ok(!tlsRequests.some(url => url.includes("console.puretokensx.com")));

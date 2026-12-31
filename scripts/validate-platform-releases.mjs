@@ -54,6 +54,8 @@ export async function validatePlatformReleases(root, {directory = path.join(root
     for (const script of [filename, `puretokens-skill-fetch.${extension}`]) {
       const bytes = await readFile(path.join(directory,script));
       if (!bytes.equals(await readFile(path.join(root,"runtime",script)))) throw new Error("Release bootstrap/selector differs from source.");
+      if (script !== filename && (release.fetchers?.[script]?.bytes !== bytes.length ||
+          release.fetchers[script].sha256 !== sha256(bytes))) throw new Error("Release fetch size or checksum mismatch.");
       if (script === filename && sha256(bytes) !== entry.sha256) throw new Error("Release selector checksum mismatch.");
     }
   }

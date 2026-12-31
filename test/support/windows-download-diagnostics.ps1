@@ -76,6 +76,13 @@ function Invoke-WebRequest {
       throw $nested
     }
     'success' { return [PSCustomObject]@{ StatusCode = 200 } }
+    'github_handshake' {
+      if ($Uri -like 'https://github.com/*') {
+        throw [System.Net.WebException]::new('fixture', [System.Net.WebExceptionStatus]::SecureChannelFailure)
+      }
+      if ($Uri -cne 'https://console.puretokensx.com/releases/puretokens-skill/latest/release-manifest.json') { throw 'Unexpected URL' }
+      return [PSCustomObject]@{ StatusCode = 200 }
+    }
     'asset_api' {
       $script:apiRequests.Add([string]$Uri)
       if ($Uri -like 'https://github.com/*') { return [PSCustomObject]@{ StatusCode = 504 } }
@@ -83,7 +90,7 @@ function Invoke-WebRequest {
         $script:apiMetadata | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $OutFile -Encoding UTF8
       } elseif ($Uri -eq 'https://api.github.com/repos/puretokensx/puretokens-skill/releases/assets/123') {
         if ($Headers.Accept -cne 'application/octet-stream') { throw 'Expected binary asset request' }
-        if ($script:apiAssetFails) { return [PSCustomObject]@{ StatusCode = 504 } }
+        if ($script:apiAssetFails) { return [PSCustomObject]@{ StatusCode = 403 } }
         [IO.File]::WriteAllBytes($OutFile, [byte[]]@(1,2,3))
       } else { throw 'Unexpected official API fixture URL' }
       return [PSCustomObject]@{ StatusCode = 200 }
@@ -138,6 +145,12 @@ foreach ($stage in @('read_release_manifest', 'download_selector', 'download_pla
     throw "Unexpected timeout or progress policy for $stage"
   }
 }
+$script:officialMirrorOrigin = 'https://console.puretokensx.com/releases/puretokens-skill'
+$script:fixtureKind = 'github_handshake'
+$script:calls = 0
+$result = Get-OfficialFile 'https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json' 'unused' read_release_manifest
+if ($result -ne 200 -or $script:calls -ne 2 -or -not $script:officialMirrorRoute) { throw 'Handshake fallback failed' }
+$script:officialMirrorRoute = $false
 $apiRoot = Join-Path ([IO.Path]::GetTempPath()) ('pt-api-fixture-' + [Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $apiRoot | Out-Null
 try {

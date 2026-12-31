@@ -29,6 +29,8 @@
         "pinsRemainingAssetsToSnapshot": true
       },
       "downloadFallback": {
+        "consoleOrigin": "https://console.puretokensx.com/releases/puretokens-skill",
+        "consoleFallback": ["timeout", "dns_failure", "connection_failure", "tls_handshake_failure", "http_5xx"],
         "httpStatuses": [502, 503, 504],
         "metadataRequestsPerInvocation": 1,
         "assetRequestsPerFailedFile": 1,

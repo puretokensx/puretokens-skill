@@ -61,27 +61,30 @@ function Get-OfficialAsset([string]$Url, [string]$Destination, [string]$Stage) {
   Write-Information "Pure Tokens download progress: stage=$Stage status=official_asset_fallback" -InformationAction Continue
   if ($null -eq $script:officialReleaseMetadata) {
     $metadataFile = Join-Path $downloadRoot 'github-release.json'
-    $null = Get-OfficialFile "https://api.github.com/repos/puretokensx/puretokens-skill/releases/$metadataPath" $metadataFile $Stage 'application/vnd.github+json' -NoFallback
+    try {
+      $null = Get-OfficialFile "https://api.github.com/repos/puretokensx/puretokens-skill/releases/$metadataPath" $metadataFile $Stage 'application/vnd.github+json' -NoFallback
+    } catch {
+      if (-not $script:githubUnavailable) { throw }
+      $script:officialMirrorRoute = $true
+      Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
+      return Get-OfficialFile "$script:officialMirrorOrigin/$expectedTag/$name" $Destination $Stage 'application/octet-stream' -NoFallback
+    }
     if ((Get-Item -LiteralPath $metadataFile).Length -gt 2097152) { Fail 'official release metadata exceeds the supported size' }
     try { $script:officialReleaseMetadata = Read-Json $metadataFile } catch { Fail 'official release metadata is unreadable' }
   }
   $asset = Get-ReleaseAsset $script:officialReleaseMetadata $expectedTag $name
-  try {
-    $null = Get-OfficialFile $asset.url $Destination $Stage 'application/octet-stream' -NoFallback
-  } catch {
-    if ($expectedTag -ceq 'latest' -and $name -ceq 'release-manifest.json' -and $_.Exception.Message -match 'error_code=(timeout|dns_failure|connection_failure)\b') {
-      $manifestMirrorTag = if ($asset.browser_download_url -match '/download/(v[0-9]+\.[0-9]+\.[0-9]+)/') { $Matches[1] } else { 'latest' }
-      Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
-      $null = Get-OfficialFile "$script:officialMirrorOrigin/$manifestMirrorTag/release-manifest.json" $Destination $Stage 'application/json' -NoFallback
-      $script:mirrorOrigin = $script:officialMirrorOrigin
+  if (-not $script:officialMirrorRoute) {
+    try {
+      $null = Get-OfficialFile $asset.url $Destination $Stage 'application/octet-stream' -NoFallback
+    } catch {
+      if (-not $script:githubUnavailable) { throw }
       $script:officialMirrorRoute = $true
-    } elseif ($script:mirrorOrigin -and $expectedTag -cne 'latest' -and $_.Exception.Message -match 'error_code=(timeout|dns_failure|connection_failure)\b') {
-      Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
-      $null = Get-OfficialFile "$script:mirrorOrigin/$expectedTag/$name" $Destination $Stage 'application/octet-stream' -NoFallback
-      $script:officialMirrorRoute = $true
-    } else {
-      throw
     }
+  }
+  if ($script:officialMirrorRoute) {
+    $tag = $script:officialReleaseMetadata.tag_name
+    Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
+    $null = Get-OfficialFile "$script:officialMirrorOrigin/$tag/$name" $Destination $Stage 'application/octet-stream' -NoFallback
   }
   if ((Get-Item -LiteralPath $Destination).Length -ne [long]$asset.size -or
       (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash.ToLowerInvariant() -cne $asset.digest.Substring(7)) { Fail 'official release asset size or checksum mismatch' }
@@ -127,11 +130,13 @@ function Initialize-BootstrapMetadata([string]$MetadataFile, [string]$FetchFile)
 }
 function Get-OfficialFile([string]$Url, [string]$Destination, [string]$Stage, [string]$Accept = 'application/vnd.github+json', [switch]$NoFallback) {
   $script:installStage = $Stage
+  $script:githubUnavailable = $false
+  $blocked = $false
   $downloadPrefix = 'https://github.com/puretokensx/puretokens-skill/releases/download/'
-  if (-not $NoFallback -and $script:officialMirrorRoute -and $script:mirrorOrigin -and
+  if (-not $NoFallback -and $script:officialMirrorRoute -and -not $script:officialAssetRoute -and
       $Url.StartsWith($downloadPrefix + 'v', [StringComparison]::Ordinal)) {
     Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
-    return Get-OfficialFile "$script:mirrorOrigin/$($Url.Substring($downloadPrefix.Length))" $Destination $Stage 'application/octet-stream' -NoFallback
+    return Get-OfficialFile "$script:officialMirrorOrigin/$($Url.Substring($downloadPrefix.Length))" $Destination $Stage 'application/octet-stream' -NoFallback
   }
   if (-not $NoFallback -and $script:officialAssetRoute -and
       $Url.StartsWith('https://github.com/puretokensx/puretokens-skill/releases/', [StringComparison]::Ordinal)) {
@@ -164,7 +169,7 @@ function Get-OfficialFile([string]$Url, [string]$Destination, [string]$Stage, [s
           'NameResolutionFailure' { $category = 'dns_failure' }
           'ProxyNameResolutionFailure' { $category = 'dns_failure' }
           'ConnectFailure' { $category = 'connection_failure' }
-          'TrustFailure' { $category = 'tls_failure' }
+          'TrustFailure' { $category = 'tls_failure'; $blocked = $true }
           'SecureChannelFailure' { $category = 'tls_failure' }
         }
       }
@@ -177,32 +182,25 @@ function Get-OfficialFile([string]$Url, [string]$Destination, [string]$Stage, [s
       # SEC_E_NO_CREDENTIALS is a Windows security-context failure, not an API-key rejection.
       # Match a typed native code only; never classify or display private exception text.
       if ($exception -is [System.ComponentModel.Win32Exception] -and $exception.NativeErrorCode -eq -2146893042) { $securityContextUnavailable = $true }
-      if ($exception -is [System.UnauthorizedAccessException]) { $category = 'local_io_failure' }
+      if ($exception -is [System.UnauthorizedAccessException]) { $category = 'local_io_failure'; $blocked = $true }
       $exception = $exception.InnerException
     }
   }
   if ($status -eq 200 -and $completed) { return 200 }
-  if (-not $NoFallback -and -not $networkAccessDenied -and -not $securityContextUnavailable -and
-      $category -in @('http_error','transport_failure') -and $status -in @(502,503,504) -and
+  $script:githubUnavailable = -not $blocked -and -not $networkAccessDenied -and -not $securityContextUnavailable -and
+    (($category -in @('timeout','dns_failure','connection_failure','tls_failure') -and $status -in @(0,200)) -or
+     ($category -in @('http_error','transport_failure') -and $status -ge 500 -and $status -lt 600))
+  if (-not $NoFallback -and $script:githubUnavailable -and
       $Url.StartsWith('https://github.com/puretokensx/puretokens-skill/releases/', [StringComparison]::Ordinal)) {
-    return Get-OfficialAsset $Url $Destination $Stage
-  }
-  if (-not $NoFallback -and -not $networkAccessDenied -and -not $securityContextUnavailable -and
-      $category -in @('timeout','dns_failure','connection_failure') -and
-      $Url -ceq 'https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json') {
+    if ($status -in @(502,503,504)) { return Get-OfficialAsset $Url $Destination $Stage }
+    if ($Url -ceq 'https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json') {
+      $path = 'latest/release-manifest.json'
+    } elseif ($Url.StartsWith($downloadPrefix + 'v', [StringComparison]::Ordinal)) {
+      $path = $Url.Substring($downloadPrefix.Length)
+    } else { Fail 'unsupported official release fallback' }
     Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
-    $res = Get-OfficialFile "$script:officialMirrorOrigin/latest/release-manifest.json" $Destination $Stage 'application/json' -NoFallback
-    $script:mirrorOrigin = $script:officialMirrorOrigin
     $script:officialMirrorRoute = $true
-    return $res
-  }
-  if (-not $NoFallback -and -not $networkAccessDenied -and -not $securityContextUnavailable -and
-      $script:mirrorOrigin -and $category -in @('timeout','dns_failure','connection_failure') -and
-      $Url.StartsWith($downloadPrefix + 'v', [StringComparison]::Ordinal)) {
-    Write-Information "Pure Tokens download progress: stage=$Stage status=official_mirror_fallback" -InformationAction Continue
-    $res = Get-OfficialFile "$script:mirrorOrigin/$($Url.Substring($downloadPrefix.Length))" $Destination $Stage 'application/octet-stream' -NoFallback
-    $script:officialMirrorRoute = $true
-    return $res
+    return Get-OfficialFile "$script:officialMirrorOrigin/$path" $Destination $Stage 'application/octet-stream' -NoFallback
   }
   if ($networkAccessDenied) { $category = 'network_access_denied' }
   if ($securityContextUnavailable) { $category = 'tls_security_context_unavailable' }
@@ -231,7 +229,6 @@ $script:officialReleaseTag = $null
 $script:officialAssetRoute = $false
 $script:officialMirrorRoute = $false
 $script:officialMirrorOrigin = 'https://console.puretokensx.com/releases/puretokens-skill'
-$script:mirrorOrigin = $null
 $delegated = $false
 try {
   $script:installStage = "detect_host"
@@ -271,7 +268,6 @@ try {
   if ($script:officialReleaseTag -and $script:officialReleaseTag -cne "v$availableVersion") { Fail 'the manifest version does not match the selected official release' }
   if ($release.PSObject.Properties['mirrorOrigin'] -and $null -ne $release.mirrorOrigin -and [string]$release.mirrorOrigin -ne '') {
     if ([string]$release.mirrorOrigin -cne 'https://console.puretokensx.com/releases/puretokens-skill') { Fail 'the stable release mirror origin is unsupported' }
-    $script:mirrorOrigin = [string]$release.mirrorOrigin
   }
   $releaseOrigin = "https://github.com/puretokensx/puretokens-skill/releases/download/v$availableVersion"
   $selector = $release.installers.powershell

@@ -27,24 +27,24 @@ Install or update the official Pure Tokens Skills from https://github.com/pureto
 ### Chinese installation prompt
 
 ```text
-安装或更新当前客户端的 Pure Tokens 官方 Skills，告知结果。
-优先从 GitHub 稳定 API 选择 puretokens-skill-fetch.sh／puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 下载资产 url，校验 size 和 digest 后本地执行 install：
+安装或更新当前客户端的 Pure Tokens Skills 并反馈。
+优先用 GitHub 稳定 API 选 puretokens-skill-fetch.sh 或 puretokens-skill-fetch.ps1，以 Accept: application/octet-stream 取资产 url，验 size、digest。
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
-仅当 GitHub 超时或连接失败时，改从官方镜像下载 release-manifest.json 与 fetch 脚本，校验 sha256 后本地 install（权限／TLS／校验失败停止）：
+仅超时、DNS、连接或 TLS 握手失败、5xx 转镜像。读 release-manifest.json，已定版则将 latest 换为 v<版本>。取同版脚本，验 fetchers 的大小、sha256 和已有摘要。权限、证书、4xx 或校验失败即停。验后本地 install。
 https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
 ### English installation prompt
 
 ```text
-Install/update Pure Tokens Skills for this client and report the result.
-Prefer puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1 from the GitHub stable API; download its asset url with Accept: application/octet-stream, verify size and digest, then run install locally:
+Install/update Pure Tokens Skills for the current client and report the result.
+GitHub first. GET puretokens-skill-fetch.sh or puretokens-skill-fetch.ps1 by url with Accept: application/octet-stream, verify size and digest.
 https://api.github.com/repos/puretokensx/puretokens-skill/releases/latest
-Only on GitHub timeout or connection failure, fall back to the official mirror for release-manifest.json and the fetch script, verify sha256, then run install (stop on permission, TLS, or checksum failure):
+Only on timeout/DNS/connect/TLS handshake failure or 5xx use Console. Read release-manifest.json (replace latest with v<version> if pinned). Verify pinned script against fetchers bytes, sha256 and known digest. Stop on permission/cert/4xx/check errors. Run install locally.
 https://console.puretokensx.com/releases/puretokens-skill/latest/
 ```
 
-Bootstrap uses the anonymous official GitHub Releases API and the unique uploaded stable fetch asset, with exact repository URL, size and SHA-256 digest verification before execution; only on GitHub `timeout`, `dns_failure`, or `connection_failure` may `release-manifest.json` or pinned assets fall back once to the official mirror (`https://console.puretokensx.com/releases/puretokens-skill`), still verifying checksums against the manifest. See [official release downloads](skills/puretokens-update/references/release-download.md). No GitHub Token is required. Installed copies in `.puretokens-executor` provide check-update and update. Never pipe remote content into a shell or fall back to `main`, source archives or unverified mirrors. Fetch reuses verified bootstrap metadata within the invocation, and keeps a working GitHub asset API route after HTTP 502/503/504 recovery. Permission, TLS, 4xx/429 and checksum failures always stop.
+Use the [official download guide](skills/puretokens-update/references/release-download.md). Installed copies use the managed fetch in `.puretokens-executor`. No GitHub token, remote shell pipelines or source archives.
 
 When neither host nor target is already confirmed, omit them. Fetch examines at most eight direct launcher processes, reading names and parent IDs only; a direct native `codex` or `opencode` can select its registered host. Unknown interpreters/editors stop detection, including Node, Electron/VS Code and ambiguous Claude launchers. `detect-host` is an offline, read-only diagnostic, not a generation preflight. Unconfirmed detection stops before release downloads or installation writes with `current_host_unconfirmed`; ask only for the missing client and run once with `--host` / `-Host`. Older fetch versions may also require that explicit selection. Preserve any confirmed host and custom target; Octop requires an explicit workspace target. Detection does not verify credentials, API support, a selected chat model or attachment delivery.
 
@@ -238,7 +238,7 @@ For repeated edits and batches, [original-image review](skills/puretokens-image/
 <!-- media-model-catalog:start -->
 ## Media model catalog
 
-Synchronized with the base model catalog: 2026-12-24T04:10:29.965Z.
+Synchronized with the base model catalog: 2026-12-31T05:37:36.297Z.
 
 This list is an installed selection aid, not a per-request authorization check. Ordinary generation reads only the selected profile; live discovery is limited to explicit requests, profile gaps or rejection diagnosis. Reviewed local compatibility supplements are separately sourced.
 

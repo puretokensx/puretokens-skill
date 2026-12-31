@@ -13,7 +13,7 @@ description: 用户询问 Pure Tokens 是什么、有什么用、怎么开始、
 1. **介绍／入门／用法**：只读 `references/usage-guide.md` 简答结束（零命令、零联网；静态介绍不承诺最新模型／分组／价格／权限）。
 2. **会话包体积优化**：仅宿主已获授权且支持导出并采用请求快照时，按 [会话工具](references/session-compression.md) 使用离线 `session-compress`。超过 50 MiB 只清理 JSON 格式空白，仍超限则停止替换。不得自行读取历史或声称能拦截客户端流量。
 3. **核验公开身份**：运行一次 `connection --host <host>`；**检查当前连接／认证**：运行一次 `init`（不先跑 `connection` 再重复 `init`）；**检查文件／事务**：`install-inspect`；**排查加载位置**：`doctor`。
-4. **安装或更新**：已安装本版用同级 `../.puretokens-executor/puretokens-skill-fetch.sh`（Windows `.ps1`）；首次安装按 `references/release-download.md` 从官方匿名 Releases API 下载稳定 fetch，校验 size 与 SHA-256 digest 后带 `--release-metadata`／`-ReleaseMetadata` 执行一次。不下载在线 README 或 `raw.githubusercontent.com`，不委托通用 installer／CUA／浏览器，不创建 probe／shim 补丁。
+4. **安装或更新**：已安装本版用同级 `../.puretokens-executor/puretokens-skill-fetch.sh`（Windows `.ps1`）；首次安装按 `references/release-download.md` 优先从 GitHub 稳定 API 取 fetch，网络、TLS 握手或 5xx 故障时才用 Console。验证大小和 SHA-256 后执行一次。GitHub 路线可复用 `--release-metadata`／`-ReleaseMetadata`。不下载在线 README 或 `raw.githubusercontent.com`，不委托通用 installer／CUA／浏览器，不创建 probe／shim 补丁。
 
 ## 检查、安装和更新
 

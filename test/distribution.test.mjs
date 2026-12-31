@@ -156,6 +156,21 @@ test("bootstrap reuses its verified metadata and pins every download without ext
   assert.deepEqual(await readdir(path.join(f.root, "tmp")), []);
 });
 
+test("TLS handshake interrupted after GitHub bootstrap keeps the API tag and verifies Console bytes", async t => {
+  const f = await fixture(t);
+  const env = {...await mockDownloads(f), PT_FAIL_MATCH: "api.github.com/", PT_FAIL_EXIT: "35", PT_FAIL_HTTP: "302"};
+  const args = [path.join(f.source, "runtime/puretokens-skill-fetch.sh"), "check-update", "--target", f.target,
+    "--release-metadata", path.join(f.root, "github-release.json")];
+  await execFile("sh", args, {env});
+  const root = `https://console.puretokensx.com/releases/puretokens-skill/v${version}`;
+  assert.deepEqual((await readFile(path.join(f.root, "requests"), "utf8")).trim().split("\n"), [
+    "https://api.github.com/repos/puretokensx/puretokens-skill/releases/assets/101",
+    `${root}/release-manifest.json`, `${root}/puretokens-skill-install.sh`
+  ]);
+  await writeFile(path.join(f.root, "release.json"), "{}");
+  await assert.rejects(execFile("sh", args, {env}), /size or checksum mismatch/);
+});
+
 for (const mode of ["wrong-self-digest", "wrong-self-size", "duplicate-self", "draft", "symlink", "oversize"]) {
   test(`bootstrap rejects ${mode} metadata before network or installation writes`, async t => {
     const f = await fixture(t);
@@ -231,14 +246,14 @@ test("official asset fallback resolves a pinned tag when only the archive route 
   assert.ok(requests[4].endsWith("/assets/103"));
 });
 
-test("official asset fallback stops after its metadata request fails without looping", async t => {
+test("GitHub and Console outage stops without looping", async t => {
   const f = await fixture(t);
   const env = {...await mockDownloads(f), PT_FAIL_MATCH: "https://", PT_FAIL_HTTP: "504", PT_FAIL_EXIT: "0"};
   await assert.rejects(execFile("sh", [path.join(f.source, "runtime/puretokens-skill-fetch.sh"), "install", "--target", f.target], {env}), error => {
     assert.match(error.stderr, /error_code=http_error http_status=504/);
     return true;
   });
-  assert.equal((await readFile(path.join(f.root, "requests"), "utf8")).trim().split("\n").length, 2);
+  assert.equal((await readFile(path.join(f.root, "requests"), "utf8")).trim().split("\n").length, 3);
   await assert.rejects(stat(f.target), {code: "ENOENT"});
   assert.deepEqual(await readdir(path.join(f.root, "tmp")), []);
 });
@@ -315,10 +330,10 @@ test("download failures identify the stage and safe category without retries or 
   const cases = [
     ["release-manifest.json", "read_release_manifest", "403", "0", "http_error", 1],
     ["install.sh", "download_selector", "429", "0", "http_error", 2],
-    ["install.sh", "download_selector", "000", "28", "timeout", 2],
+    ["install.sh", "download_selector", "000", "28", "timeout", 3],
     ["release-manifest.json", "read_release_manifest", "000", "6", "dns_failure", 2],
-    ["release-manifest.json", "read_release_manifest", "000", "35", "tls_failure", 1],
-    [".zip", "download_platform_archive", "000", "35", "tls_failure", 3],
+    ["release-manifest.json", "read_release_manifest", "000", "60", "tls_failure", 1],
+    [".zip", "download_platform_archive", "000", "35", "tls_failure", 4],
     ["release-manifest.json", "read_release_manifest", "000", "7", "connection_failure", 2],
     ["release-manifest.json", "read_release_manifest", "404", "0", "http_error", 1],
     ["release-manifest.json", "read_release_manifest", "200", "28", "timeout", 2],
@@ -340,7 +355,7 @@ test("download failures identify the stage and safe category without retries or 
   }
 });
 
-for (const [exitCode, category] of [["28", "timeout"], ["6", "dns_failure"], ["7", "connection_failure"]]) {
+for (const [exitCode, category] of [["35", "TLS handshake failure"], ["28", "timeout"], ["6", "dns_failure"], ["7", "connection_failure"]]) {
   test(`release-manifest.json falls back once to official mirror on GitHub ${category} and keeps mirror route`, async t => {
     const f = await fixture(t);
     const base = await mockDownloads(f);
@@ -523,7 +538,13 @@ test("release provenance rejects committed source without a matching executable 
   const env = { ...f.env, GITHUB_SHA: committed.trim() };
   const manifestFile = path.join(f.source, "dist/releases/release-manifest.json");
   await execFile(process.execPath, [builder], { env });
-  assert.equal(JSON.parse(await readFile(manifestFile, "utf8")).sourceCommit, null);
+  const draft = JSON.parse(await readFile(manifestFile, "utf8"));
+  assert.equal(draft.sourceCommit, null);
+  for (const extension of ["sh", "ps1"]) {
+    const name = `puretokens-skill-fetch.${extension}`;
+    const bytes = await readFile(path.join(f.source, "dist/releases", name));
+    assert.deepEqual(draft.fetchers[name], {bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex")});
+  }
   for (const file of ["runtime/executor/main.go", "scripts/build-executor.mjs", "skills/puretokens-image/SKILL.md"]) {
     const before = await readFile(path.join(f.source, file), "utf8");
     await writeFile(path.join(f.source, file), `${before}\nmodified fixture\n`);

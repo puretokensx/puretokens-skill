@@ -22,9 +22,23 @@ No GitHub Token, new runtime, mirror or background service is required.
    already confirmed host/target where available. Never pipe a response to
    a shell. Keep the already verified metadata file until fetch exits, then
    clean both bootstrap files after completion.
-5. A denied request, bad metadata, download failure or checksum mismatch
-   stops before execution. Report the stage and safe error; do not read
-   credentials, change permissions, install a runtime or try another source.
+5. Only GitHub timeout, DNS or connection failure, TLS handshake interruption
+   or HTTP 5xx permits one Console fallback for the failed file. Explicit
+   certificate trust failures, local security or permission errors, HTTP 4xx,
+   invalid metadata and verification errors stop. Never disable TLS checks.
+
+## Console fallback
+
+Use https://console.puretokensx.com/releases/puretokens-skill/latest/release-manifest.json
+with independent HTTPS verification. If GitHub selected a stable tag, replace
+latest with that tag before reading the manifest. Require schemaVersion 2,
+a numeric MAJOR.MINOR.PATCH version matching any selected tag and a 40-character
+lowercase hex sourceCommit. Read fetchers[filename] for the exact OS script.
+Require positive bytes up to 32 MiB and a lowercase 64-hex sha256. Download
+v<version>/<filename> from the same fixed origin. Verify size and SHA-256
+against the manifest and any known GitHub evidence before running install
+locally. Never execute unverified bytes or retry a failed Console request.
+Use GitHub metadata options only with authenticated-by-HTTPS GitHub metadata.
 
 The API metadata and asset request each have a bounded 45-second timeout.
 They are anonymous and never use gh authentication or local GitHub tokens.
@@ -47,9 +61,8 @@ private snapshot. Changed release or asset evidence stops before sync.
 
 ## Managed fetch downloads
 
-Without supplied bootstrap metadata, the normal browser-download path is
-tried first. Only a complete HTTP 502, 503 or 504 permits a bounded alternate
-lookup and asset GET. Once that asset passes size and digest verification,
+Without supplied bootstrap metadata, try GitHub release downloads first.
+A complete HTTP 502, 503 or 504 allows one GitHub API lookup and asset GET. Once that asset passes size and digest verification,
 the rest of this invocation uses the official asset API directly.
 
 - Read official metadata at most once per invocation. For the initial
@@ -62,20 +75,17 @@ the rest of this invocation uses the official asset API directly.
   executor checks. A fallback manifest must match the API-selected tag.
 - Reuse the successful route only in this process and only for that pinned
   release. Every later asset still requires unique metadata, size and digest
-  checks. A later API error stops; never return to the browser route.
+  checks. Never return to the browser route.
 - Each primary request keeps its existing 45-second budget, or 180 seconds
   for the archive. The one metadata lookup and one alternate request are
   separately bounded by the same limits; total failure time can therefore
   increase. There is no retry loop or guarantee of recovery.
-- Permission, TLS, local I/O, 401/403/404/429 and integrity failures stop.
-  When GitHub `release-manifest.json` (`/latest/release-manifest.json`) or a
-  pinned `vMAJOR.MINOR.PATCH/<asset>` download fails with `timeout`,
-  `dns_failure` or `connection_failure` on GitHub, fetch may try the fixed
-  official mirror (`https://console.puretokensx.com/releases/puretokens-skill`,
-  declared in `release-manifest.json` via `mirrorOrigin` for pinned assets) at
-  most once and must still pass all manifest schema/commit checks plus the exact
-  SHA-256 (and size when known) from the verified manifest/metadata before
-  extraction or execution. The mirror never replaces checksum verification.
+- The same Console fallback conditions above apply to GitHub release files
+  and API requests. Pin to the known version, otherwise use latest for the
+  manifest only. Use the fixed Console origin even for older manifests
+  without mirrorOrigin. Reject conflicting origins. Remain on Console for
+  this invocation after switching. Verify the manifest and asset SHA-256
+  and any known GitHub size and digest. Console failure stops.
 - When upgrading an installation whose verified local executor binary already
   matches the target release's `executorSha256` and `platform`, fetch downloads
   the compact `puretokens-skill-<version>-skills.zip` text bundle (`skillsBundle`)

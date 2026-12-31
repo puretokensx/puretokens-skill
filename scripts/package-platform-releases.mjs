@@ -89,11 +89,15 @@ for (const [platform, artifact] of Object.entries(manifest.artifacts)) {
   } finally { await rm(temp, { recursive: true, force: true }); }
 }
 const installers = {};
+const fetchers = {};
 for (const [system, extension] of [["shell", "sh"], ["powershell", "ps1"]]) {
   const filename = `puretokens-skill-install.${extension}`;
   const bytes = await readFile(path.join(root, "runtime", filename));
   await writeFile(path.join(destination, filename), bytes);
-  await cp(path.join(root, "runtime", `puretokens-skill-fetch.${extension}`), path.join(destination, `puretokens-skill-fetch.${extension}`));
+  const name = `puretokens-skill-fetch.${extension}`;
+  const fetchBytes = await readFile(path.join(root, "runtime", name));
+  await writeFile(path.join(destination, name), fetchBytes);
+  fetchers[name] = { bytes: fetchBytes.length, sha256: createHash("sha256").update(fetchBytes).digest("hex") };
   installers[system] = { filename, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 let skillsBundle;
@@ -119,7 +123,7 @@ const mirrorOrigin = process.env.PURETOKENS_OFFICIAL_MIRROR_ORIGIN === "https://
   ? process.env.PURETOKENS_OFFICIAL_MIRROR_ORIGIN
   : undefined;
 if (!sameSnapshot(sourceSnapshot, await snapshot(root, sourceScopes)) || matchingCommit(sourceSnapshot) !== sourceCommit) sourceCommit = null;
-const releaseManifest = { schemaVersion: 2, version: manifest.version, sourceCommit, ...(mirrorOrigin ? { mirrorOrigin } : {}), installers, skillsBundle, files };
+const releaseManifest = { schemaVersion: 2, version: manifest.version, sourceCommit, ...(mirrorOrigin ? { mirrorOrigin } : {}), installers, fetchers, skillsBundle, files };
 await writeFile(path.join(destination, "release-manifest.json"), `${JSON.stringify(releaseManifest, null, 2)}\n`);
 console.log(sourceCommit
   ? `Prepared ${Object.keys(files).length} platform-only releases matching source commit ${sourceCommit}.`

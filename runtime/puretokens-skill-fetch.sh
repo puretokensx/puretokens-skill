@@ -209,8 +209,14 @@ project_release_asset() {
     }
   ' "$1"
 }
+github_unavailable() {
+  case "$download_error:$download_exit:$download_status" in
+    timeout:*:0|timeout:*:200|timeout:*:3??|dns_failure:*:0|dns_failure:*:3??|connection_failure:*:0|connection_failure:*:3??|tls_failure:35:0|tls_failure:35:3??|http_error:0:5??) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 download() {
-  if [ "$official_mirror_route" = true ]; then
+  if [ "$official_mirror_route" = true ] && [ "$official_asset_route" != true ]; then
     case "$1" in
       https://github.com/puretokensx/puretokens-skill/releases/download/v*)
         mirror_download "$1" "$2" "$3"; return ;;
@@ -228,29 +234,23 @@ download() {
         api_download "$1" "$2" "$3"; return ;;
     esac
   fi
-  case "$download_error:$1" in
-    timeout:https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json|dns_failure:https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json|connection_failure:https://github.com/puretokensx/puretokens-skill/releases/latest/download/release-manifest.json)
-      mirror_manifest_download "$2" "$3"; return ;;
-  esac
-  if [ -n "$mirror_origin" ]; then
-    case "$download_error:$1" in
-      timeout:https://github.com/puretokensx/puretokens-skill/releases/download/v*|dns_failure:https://github.com/puretokensx/puretokens-skill/releases/download/v*|connection_failure:https://github.com/puretokensx/puretokens-skill/releases/download/v*)
-        mirror_download "$1" "$2" "$3"; return ;;
-    esac
+  github_unavailable || download_failure "$3"
+  if [ "$3" = read_release_manifest ]; then
+    mirror_manifest_download "$2" "$3"
+  else
+    mirror_download "$1" "$2" "$3"
   fi
-  download_failure "$3"
 }
 mirror_manifest_download() {
   printf '%s\n' "Pure Tokens download progress: stage=$2 status=official_mirror_fallback" >&2
   download_once "$official_mirror_origin/latest/release-manifest.json" "$1" "$2" application/json 2097152
   [ -z "$download_error" ] || download_failure "$2"
-  mirror_origin=$official_mirror_origin
   official_mirror_route=true
 }
 mirror_download() {
   mirror_suffix=${1#https://github.com/puretokensx/puretokens-skill/releases/download/}
   printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
-  download_once "$mirror_origin/$mirror_suffix" "$2" "$3" application/octet-stream
+  download_once "$official_mirror_origin/$mirror_suffix" "$2" "$3" application/octet-stream
   [ -z "$download_error" ] || download_failure "$3"
   official_mirror_route=true
 }
@@ -267,35 +267,32 @@ api_download() {
   printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_asset_fallback" >&2
   if [ ! -f "$download_root/github-release.json" ]; then
     download_once "https://api.github.com/repos/puretokensx/puretokens-skill/releases/$api_metadata_path" "$download_root/github-release.json" "$3" application/vnd.github+json 2097152
-    [ -z "$download_error" ] || download_failure "$3"
+    if [ -n "$download_error" ]; then
+      github_unavailable || download_failure "$3"
+      if [ "$expected_tag" = latest ]; then
+        mirror_manifest_download "$2" "$3"
+      else
+        mirror_download "$1" "$2" "$3"
+      fi
+      return
+    fi
   fi
   asset_projection=$(project_release_asset "$download_root/github-release.json" "$expected_tag" "$asset_name") || fail "official release asset metadata is invalid or ambiguous"
   read -r api_release_tag api_asset_id api_asset_size api_asset_sha <<EOF
 $asset_projection
 EOF
-  download_once "https://api.github.com/repos/puretokensx/puretokens-skill/releases/assets/$api_asset_id" "$2" "$3" application/octet-stream "$api_asset_size"
-  if [ -n "$download_error" ]; then
-    case "$download_error" in
-      timeout|dns_failure|connection_failure)
-        if [ "$asset_name" = release-manifest.json ] && [ "$expected_tag" = latest ]; then
-          manifest_mirror_tag=${api_release_tag:-latest}
-          printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
-          download_once "$official_mirror_origin/$manifest_mirror_tag/release-manifest.json" "$2" "$3" application/json "$api_asset_size"
-          [ -z "$download_error" ] || download_failure "$3"
-          mirror_origin=$official_mirror_origin
-          official_mirror_route=true
-        elif [ -n "$mirror_origin" ] && [ "$expected_tag" != latest ]; then
-          printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
-          download_once "$mirror_origin/$expected_tag/$asset_name" "$2" "$3" application/octet-stream "$api_asset_size"
-          [ -z "$download_error" ] || download_failure "$3"
-          official_mirror_route=true
-        else
-          download_failure "$3"
-        fi ;;
-      *) download_failure "$3" ;;
-    esac
+  if [ "$official_mirror_route" != true ]; then
+    download_once "https://api.github.com/repos/puretokensx/puretokens-skill/releases/assets/$api_asset_id" "$2" "$3" application/octet-stream "$api_asset_size"
+    if [ -n "$download_error" ]; then
+      github_unavailable || download_failure "$3"
+      official_mirror_route=true
+    fi
   fi
-  [ -z "$download_error" ] || download_failure "$3"
+  if [ "$official_mirror_route" = true ]; then
+    printf '%s\n' "Pure Tokens download progress: stage=$3 status=official_mirror_fallback" >&2
+    download_once "$official_mirror_origin/$api_release_tag/$asset_name" "$2" "$3" application/octet-stream "$api_asset_size"
+    [ -z "$download_error" ] || download_failure "$3"
+  fi
   [ "$(wc -c < "$2" | tr -d ' ')" = "$api_asset_size" ] && [ "$(sha256_file "$2")" = "$api_asset_sha" ] || fail "official release asset size or checksum mismatch"
   official_asset_route=true
 }
@@ -345,9 +342,6 @@ version_valid "$available_version" || fail "the stable release version is invali
 mirror_origin=$(json_string "$download_root/release.json" mirrorOrigin)
 if [ -n "$mirror_origin" ] && [ "$mirror_origin" != "https://console.puretokensx.com/releases/puretokens-skill" ]; then
   fail "the stable release mirror origin is unsupported"
-fi
-if [ -z "$mirror_origin" ] && [ "$official_mirror_route" = true ]; then
-  mirror_origin=$official_mirror_origin
 fi
 release_origin="https://github.com/puretokensx/puretokens-skill/releases/download/v$available_version"
 sed -n '/"shell"[[:space:]]*:/,/}/p' "$download_root/release.json" > "$download_root/selector.json"

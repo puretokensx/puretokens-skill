@@ -4,6 +4,10 @@
 
 # Changelog
 
+## 2.6.1 - 2026-12-31
+
+- Install and update from GitHub first. On network, TLS handshake or server failure, use the official Console mirror. Verify the selected version, size and SHA-256 before running the bootstrap.
+
 ## 2.6.0 - 2026-12-24
 
 - Synced the December 24 media catalog. Added Muse 2.0 images and video, Grok Imagine Video 1.5 and updated Grok Imagine Image 2.0. Validate ordered references, frame budgets and resolution choices before submission. Keep existing task identities when models leave selection.

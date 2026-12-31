@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "name": "puretokens-update",
-  "version": "2.6.0",
+  "version": "2.6.1",
   "entry": "SKILL.md",
   "displayName": "Pure Tokens Update",
   "description": "Explain Pure Tokens and getting started locally, or explicitly install, upgrade and verify Skills.",
@@ -171,5 +171,5 @@
     "supportsReadOnlyDoctor": true,
     "doesNotSubmitMediaOrReadBilling": true
   },
-  "sourceSha256": "27b05cc1f027391b71fc6cac0071647d781de8e37ffe13b7ad6d9dfa2373d69d"
+  "sourceSha256": "0b4207c25d831e7867eedf28cc53189e317e61d05f04199a6503c18f793640b6"
 }
